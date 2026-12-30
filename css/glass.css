@@ -20,9 +20,9 @@
 html[data-theme="aurora"] body{
   background-color:var(--color-bg);
   background-image:
-    radial-gradient(60% 38% at 12% 8%,#9fe3e0 0,transparent 70%),
-    radial-gradient(55% 40% at 92% 22%,#c9a7ff 0,transparent 70%),
-    radial-gradient(60% 45% at 28% 96%,#ffc2d6 0,transparent 70%);
+    radial-gradient(60% 38% at 12% 8%,rgba(159,227,224,1) 0,transparent 70%),
+    radial-gradient(55% 40% at 92% 22%,rgba(201,167,255,1) 0,transparent 70%),
+    radial-gradient(60% 45% at 28% 96%,rgba(255,194,214,1) 0,transparent 70%);
 }
 html[data-theme="nightglass"] body{
   background-color:var(--color-bg);
@@ -35,20 +35,20 @@ html[data-theme="nightglass"] body{
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   @media not (prefers-reduced-transparency:reduce){
     html[data-theme="aurora"]{
-      --glass-fill:color-mix(in srgb,#ffffff 68%,transparent);
-      --glass-fill-strong:color-mix(in srgb,#ffffff 82%,transparent);
+      --glass-fill:color-mix(in srgb,var(--color-surface) 68%,transparent);
+      --glass-fill-strong:color-mix(in srgb,var(--color-surface) 82%,transparent);
       --glass-edge:rgba(255,255,255,.85);
-      --glass-shadow:0 10px 30px -14px rgba(70,50,140,.28)}
+      --glass-shadow:none}
     html[data-theme="nightglass"]{
-      --glass-fill:color-mix(in srgb,#1a1636 70%,transparent);
-      --glass-fill-strong:color-mix(in srgb,#1a1636 86%,transparent);
+      --glass-fill:color-mix(in srgb,var(--color-surface) 70%,transparent);
+      --glass-fill-strong:color-mix(in srgb,var(--color-surface) 86%,transparent);
       --glass-edge:rgba(210,200,255,.20);
-      --glass-shadow:0 10px 30px -14px rgba(0,0,0,.6)}
+      --glass-shadow:none}
     html[data-theme="simorgh"]{
-      --glass-fill:color-mix(in srgb,#1c142d 72%,transparent);
-      --glass-fill-strong:color-mix(in srgb,#1c142d 86%,transparent);
+      --glass-fill:color-mix(in srgb,var(--color-surface) 72%,transparent);
+      --glass-fill-strong:color-mix(in srgb,var(--color-surface) 86%,transparent);
       --glass-edge:rgba(251,146,60,.28);
-      --glass-shadow:0 12px 32px -12px rgba(10,5,20,.65)}
+      --glass-shadow:none}
 
     /* Cards carry the glass by their fill and edge, not by sampling the page.
        Everything behind an in-flow card is the theme's own aurora — three radial
@@ -57,7 +57,7 @@ html[data-theme="nightglass"] body{
        tiles stop taking twenty backdrop samples on every frame. The frost that
        is still worth paying for lives on the floating layer below. */
     :is(html[data-theme="aurora"],html[data-theme="nightglass"],html[data-theme="simorgh"]) :is(
-      .progress-card,.today-list,.task,.today-add,.week-card,.vibe-card,.sheet-paper,.theme-btn,.page-back){
+      .progress-card,.today-list,.task,.today-add,.week-card,.vibe-card,.profile-card,.achv-rank,.achv-tabs,.achv-near-card,.achv-item,.stat-section,.stat-range,.stats-share,.stat-chip,.pcal-wrap,.pcal-month,.wk-panel,.sheet-paper,.theme-btn,.page-back){
       background:var(--glass-fill);
       border-color:var(--glass-edge);
       box-shadow:var(--glass-shadow)}
@@ -73,7 +73,7 @@ html[data-theme="nightglass"] body{
 
     /* One layer: anything frosted that sits inside something frosted goes flat. */
     :is(html[data-theme="aurora"],html[data-theme="nightglass"],html[data-theme="simorgh"])
-      :is(.sheet-paper,.progress-card,.vibe-card,.week-card,.sheet,.name-card) :is(.t-row,.task,.today-add,.theme-btn,.page-back){
+      :is(.sheet-paper,.progress-card,.vibe-card,.profile-card,.stat-section,.week-card,.pcal-wrap,.pcal-month,.wk-panel,.sheet,.name-card) :is(.t-row,.task,.today-add,.wk-add,.wk-row,.char-identity,.achv-more,.stat-chip,.insight-card,.theme-btn,.page-back){
       backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;
       background:color-mix(in srgb,var(--color-surface-elevated) 70%,transparent)
     }
@@ -103,7 +103,7 @@ html.is-native:is([data-theme="aurora"],[data-theme="nightglass"],[data-theme="s
   --glass-fill-strong:var(--color-surface)}
 
 html.is-native:is([data-theme="aurora"],[data-theme="nightglass"],[data-theme="simorgh"]) :is(
-  .progress-card,.today-list,.task,.today-add,.week-card,.vibe-card,.sheet-paper,
+  .progress-card,.today-list,.task,.today-add,.week-card,.vibe-card,.profile-card,.achv-rank,.achv-tabs,.achv-near-card,.achv-item,.stat-section,.stat-range,.stats-share,.stat-chip,.pcal-wrap,.pcal-month,.wk-panel,.sheet-paper,
   .theme-btn,.page-back,.sheet,.name-card,.bottom-nav){
   backdrop-filter:none!important;
   -webkit-backdrop-filter:none!important}

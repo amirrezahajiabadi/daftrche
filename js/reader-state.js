@@ -125,6 +125,30 @@ export function nextZoom(current, direction = 'in', factor = 1.2, min = MIN_ZOOM
 }
 
 /**
+ * Computes PDF viewport scale for 'width' (readable editorial column) or 'page' (whole sheet) fit modes.
+ * @param {Object} opts
+ * @returns {number}
+ */
+export function calcFitScale({
+  availW = 800,
+  availH = 600,
+  baseWidth = 600,
+  baseHeight = 800,
+  fitMode = 'page',
+  zoom = 1,
+  maxWidthDesktop = 880,
+} = {}) {
+  const w = Math.max(120, Number(availW) || 800);
+  const h = Math.max(120, Number(availH) || 600);
+  const bw = Math.max(1, Number(baseWidth) || 600);
+  const bh = Math.max(1, Number(baseHeight) || 800);
+  const fit = fitMode === 'width'
+    ? Math.min(w, maxWidthDesktop) / bw
+    : Math.min(w / bw, h / bh);
+  return Math.max(0.2, fit * clampZoom(zoom, 0.5, MAX_ZOOM));
+}
+
+/**
  * Calculates safe DPR and scale for low-end device memory protection.
  * Prevents Canvas pixel buffers from exceeding safe mobile GPU limits (e.g. 16 megapixels).
  * @param {Object} [options]

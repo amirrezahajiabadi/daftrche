@@ -14,7 +14,7 @@ def getBuildInfo() {
 }
 
 def buildInfo = getBuildInfo()
-def appVersionCode = (buildInfo?.versionCode as Integer) ?: 20300
+def appVersionCode = (buildInfo?.versionCode as Integer) ?: 29600
 def appVersionName = (buildInfo?.versionName as String) ?: "3.5.0"
 
 def keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -59,7 +59,8 @@ android {
             if (hasKeystore) {
                 signingConfig signingConfigs.release
             }
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

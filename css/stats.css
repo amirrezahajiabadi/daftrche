@@ -11,7 +11,7 @@
 .stats-row>*:last-child:nth-child(odd){grid-column:1 / -1}
 .stat-chip{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);padding:var(--space-3) 14px;display:flex;flex-direction:column;gap:var(--space-1);box-shadow:var(--shadow-1);transition:transform var(--duration-base)}
 @media (hover:hover){.stat-chip:hover{transform:translateY(-1px)}}
-.stat-chip b{font-family:var(--font-personality);font-size:22px;font-weight:700;color:var(--accent)}
+.stat-chip b{font-family:var(--font-personality);font-size:22px;font-weight:700;color:var(--color-accent-text);font-variant-numeric:tabular-nums}
 .stat-chip span{font-size:11px;color:var(--muted);font-weight:400}
 
 /* ── The window switcher: a segmented row, the same interaction as the task
@@ -20,6 +20,7 @@
   border:1px solid var(--color-border);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}
 .stat-range-btn{position:relative;border:none;background:transparent;font-family:var(--font-ui);font-size:12.5px;
   font-weight:600;color:var(--muted);padding:9px 2px;border-radius:var(--radius-xs);cursor:pointer;min-width:0;
+  font-variant-numeric:tabular-nums;
   transition:color var(--duration-base),background var(--duration-base)}
 .stat-range-btn.sel{color:var(--color-text-on-accent);background:var(--accent)}
 .stat-range-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
@@ -27,7 +28,7 @@
 /* ── The card the reader can take away ──
    A labelled door rather than a bare icon: nobody looks for a share button on a
    page they have never seen. */
-.stats-share{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;  border:1.5px dashed var(--color-border-strong);background:var(--surface);color:var(--accent-text);  border-radius:var(--radius-md);font-family:var(--font-ui);font-size:13.5px;font-weight:600;cursor:pointer;transition:transform var(--duration-fast) var(--ease-out),border-color var(--duration-fast),box-shadow var(--duration-fast)}
+.stats-share{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;border:1.5px solid var(--color-border-strong);background:var(--surface);color:var(--color-accent-text);border-radius:var(--radius-md);font-family:var(--font-ui);font-size:13.5px;font-weight:600;cursor:pointer;transition:transform var(--duration-fast) var(--ease-out),border-color var(--duration-fast),box-shadow var(--duration-fast)}
 @media (hover:hover){.stats-share:hover{transform:translateY(-1px);border-color:var(--accent)}}
 .stats-share:active{transform:translateY(1px)}
 .stats-share:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
@@ -35,20 +36,30 @@
 
 /* ── Headline numbers ── */
 .stat-head{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat-head[hidden]{display:none}
+.stat-head>*:last-child:nth-child(odd){grid-column:1 / -1}
 .stat-head .stat-chip b{font-size:20px}
-#statsDelta{margin:6px 0 0;font-size:12px;font-weight:600;color:var(--accent)}
+#page-stats .ring-text{font-variant-numeric:tabular-nums}
+#statsDelta{margin:4px 0;font-size:12px;font-weight:600;line-height:1.6;color:var(--color-accent-text);font-variant-numeric:tabular-nums}
 #statsDelta[hidden]{display:none}
 
 /* The chart card is the app's old week-card, and its head holds the streak pill
    beside the meta line: both are pushed to the far end, away from the title. */
-.week-head .streak{margin-inline-start:auto}
+#page-stats .week-head{flex-wrap:wrap;row-gap:6px}
+.week-head .streak{margin-inline-start:auto;font-variant-numeric:tabular-nums}
 
 /* ── The chart gets busier as the window gets longer: more columns, thinner
    bars, and labels only where they can be read. ── */
+.stat-chart .col{cursor:pointer;border-radius:var(--radius-xs);outline:none}
+.stat-chart .col:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.stat-chart .col.is-sel .bar{filter:brightness(1.08);box-shadow:0 0 0 1.5px var(--accent)}
+.stat-chart .col.is-sel span{color:var(--color-accent-text);font-weight:700}
+.stat-chart .col span{font-variant-numeric:tabular-nums}
 .stat-chart.busy{gap:3px}
 .stat-chart.busy .col .bar{max-width:14px;border-radius:4px 4px 2px 2px}
-  .stat-chart.busy .col span{font-size:11px}
-.stat-meta{font-size:11px;color:var(--muted);font-weight:500}
+.stat-chart.busy .col span{font-size:11px}
+.stat-meta{font-size:11px;color:var(--muted);font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stat-meta.is-detail{color:var(--color-accent-text);font-weight:600}
 
 /* Bars rise once, on a keyframe, and land at their written height — the height
    is in the inline style, so a frame that never runs still shows the real bar
@@ -66,62 +77,67 @@
   border-radius:3px;min-height:9px;opacity:.75}
 
 /* ── Sections ── */
+#statsBody{display:flex;flex-direction:column;gap:16px}
+#statsBody[hidden]{display:none}
 .stat-section{contain:layout style;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
   padding:14px 16px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:2px;
   transition:background var(--duration-slow)}
 .stat-section[hidden]{display:none}
-.stat-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px}
+.stat-sec-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin-bottom:6px}
 .stat-sec-head strong{font-family:var(--font-personality);font-size:15px;font-weight:700}
-.stat-sec-head span{font-size:11px;color:var(--muted);font-weight:500}
-.stat-sec-head button{border:none;background:transparent;color:var(--accent);font-family:var(--font-ui);
+.stat-sec-head span{font-size:11px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.stat-sec-head button{border:none;background:transparent;color:var(--color-accent-text);font-family:var(--font-ui);
   font-size:12px;font-weight:700;cursor:pointer;padding:6px 8px;border-radius:var(--radius-xs);min-height:36px}
 .stat-sec-head button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 
 /* A line: label right, value left, an optional hint under the value */
-.stat-line{display:flex;align-items:baseline;gap:8px;padding:7px 0;border-bottom:1px dashed var(--border);font-size:13px}
+.stat-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;padding:7px 0;font-size:13px}
 .stat-line:last-child{border-bottom:none}
 .stat-line>span{color:var(--muted)}
-.stat-line>b{margin-inline-start:auto;font-weight:700;font-family:var(--font-personality);color:var(--text)}
-.stat-line>i{font-style:normal;font-size:11px;color:var(--muted);font-weight:500}
+.stat-line>b{margin-inline-start:auto;font-weight:700;font-family:var(--font-personality);color:var(--text);font-variant-numeric:tabular-nums}
+.stat-line>i{font-style:normal;font-size:11px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
 
-/* Category share: a name, a track, a count */
-.stat-barrow{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:12.5px}
-.stat-barrow-name{min-width:52px;color:var(--text)}
-.stat-barrow-track{flex:1;height:7px;border-radius:99px;background:var(--color-surface);border:1px solid var(--color-border);overflow:hidden}
+/* Category share: fixed label column so all bars align horizontally across rows */
+.stat-barrow{display:grid;grid-template-columns:60px minmax(0,1fr) minmax(20px,auto) minmax(36px,auto);align-items:center;gap:10px;padding:7px 0;font-size:12.5px}
+.stat-barrow-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.stat-barrow-track{width:100%;height:7px;border-radius:99px;background:var(--color-surface);border:1px solid var(--color-border);overflow:hidden}
 .stat-barrow-track i{display:block;height:100%;border-radius:99px;transition:width var(--duration-slow) var(--ease-out);animation:barGrow var(--duration-slow) var(--ease-out) both}
 @keyframes barGrow{from{width:0}}
-.stat-barrow b{min-width:20px;text-align:center;font-weight:700;color:var(--muted)}
-.stat-barrow-pct{width:34px;text-align:end;font-style:normal;font-size:11px;color:var(--muted)}
+.stat-barrow b{min-width:20px;text-align:center;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.stat-barrow-pct{min-width:36px;text-align:end;font-style:normal;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* Mood: five little columns, one per feeling */
-.stat-moods{display:flex;gap:10px;align-items:flex-end;padding:10px 0 2px}
-.stat-mood{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px}
+.stat-moods{display:flex;gap:8px;align-items:flex-end;padding:10px 0 2px}
+.stat-mood{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px}
+.stat-mood-face{width:18px;height:18px;fill:none;stroke:currentColor;flex:none}
 .stat-mood .mdot{width:8px;height:8px;border-radius:50%}
 .stat-mood-bar{width:100%;height:44px;display:flex;align-items:flex-end;background:var(--color-surface);
   border:1px solid var(--color-border);border-radius:var(--radius-xs);overflow:hidden}
 .stat-mood-bar i{display:block;width:100%;border-radius:3px 3px 0 0;min-height:3px;transition:height var(--duration-slow) var(--ease-out);animation:colGrow var(--duration-slow) var(--ease-out) both}
+.stat-mood-bar i.zero{min-height:0;height:0!important;animation:none}
 @keyframes colGrow{from{height:0}}
-.stat-mood b{font-size:11px;color:var(--muted);font-weight:600}
+.stat-mood b{font-size:11px;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
 
 /* ── سابقهٔ تمرکز: one row per session, at a glance ──
    The face carries how it felt, the title carries what it was, and the day and
    the length sit at the far end. Nothing wraps: a row is a line, and a long
    title shortens rather than pushing the numbers off the edge. */
 .stat-sessions{display:flex;flex-direction:column}
-.stat-session{display:flex;align-items:center;gap:9px;padding:8px 0;
-  border-bottom:1px dashed var(--border);font-size:13px}
+.stat-session{display:flex;align-items:center;gap:9px;padding:8px 0;font-size:13px}
 .stat-session:last-child{border-bottom:none}
 .stat-session-face{flex:0 0 auto;width:25px;height:25px;display:grid;place-items:center;font-size:13px;
   line-height:1;background:var(--color-bg);border:1px solid var(--color-border);border-radius:50%}
+.stat-session-face svg{width:15px;height:15px}
 .stat-session-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-weight:600;color:var(--text)}
-.stat-session-done{flex:0 0 auto;color:var(--green);font-size:12px;font-weight:700}
-.stat-session-when{flex:0 0 auto;color:var(--muted);font-size:11.5px}
+.stat-session-done{flex:0 0 auto;color:var(--green);font-size:12px;font-weight:700;display:grid;place-items:center}
+.stat-session-done svg{width:14px;height:14px}
+.stat-session-when{flex:0 0 auto;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
 .stat-session-min{flex:0 0 auto;color:var(--muted);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums}
 
 /* Toggle that opens the rest of a long archive */
-.stat-more{width:100%;min-height:40px;margin-top:8px;border:1.5px dashed var(--color-border-strong);
-  background:transparent;color:var(--accent);border-radius:var(--radius-sm);font-family:var(--font-ui);
+.stat-more{width:100%;min-height:44px;margin-top:8px;border:1.5px solid var(--color-border-strong);
+  background:transparent;color:var(--color-accent-text);border-radius:var(--radius-sm);font-family:var(--font-ui);
   font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color var(--duration-fast),transform var(--duration-fast)}
 .stat-more[hidden]{display:none}
 @media (hover:hover){.stat-more:hover{border-color:var(--accent);transform:translateY(-1px)}}
@@ -136,7 +152,9 @@
   background:var(--accent-soft);border-radius:var(--radius-sm)}
 .stat-section .insight-suggestion[hidden]{display:none}
 .stat-section .insight-suggestion .vibe-head{margin-bottom:0}
+.stat-section .insight-suggestion .vibe-head strong{color:var(--color-accent-text)}
 .stat-section .insights-list{margin-top:10px}
+.stat-section .insights-list:empty{display:none;margin-top:0}
 
 
 /* ── Card templates ──
@@ -165,7 +183,7 @@
    it: every choice can then be judged against the card it changes rather than
    against a memory of it, which is the whole point of a live preview. */
 .share-preview{position:sticky;top:0;z-index:2;display:grid;place-items:center;flex:0 0 auto;padding:10px;background:var(--bg);
-  border:1px solid var(--border);border-radius:var(--radius-sm);box-shadow:0 12px 14px -12px rgba(0,0,0,.45)}
+  border:1px solid var(--border);border-radius:var(--radius-sm)}
 .share-preview img{display:block;width:auto;height:auto;max-width:min(100%,300px);
   max-height:min(34dvh,300px);border-radius:10px;box-shadow:var(--shadow-1);
   transition:opacity var(--duration-fast)}
@@ -195,7 +213,7 @@
    opens on, and «send it» should not have to be chased to the bottom of a form.
    Its own padding is the panel's bottom inset, so the sticky edge lands flush. */
 .share-footer{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:8px;
-  padding:10px 0 14px;background:var(--surface);box-shadow:0 -12px 14px -12px rgba(0,0,0,.4)}
+  margin-top:4px;padding:10px 0 14px;background:var(--surface);border-top:1px solid var(--color-border)}
 .share-footer:has(.share-note:empty){gap:0}
 .share-note{margin:0;font-size:11.5px;line-height:1.8;color:var(--muted)}
 .share-note:empty{display:none}
@@ -236,7 +254,7 @@
    is clipped rather than shown over the neighbour if a label is ever longer
    than its track. */
 .share-style .pick-chip{justify-content:center;width:100%;min-width:0;min-height:42px;padding:0 8px;
-  gap:6px;font-size:12px;white-space:nowrap;overflow:hidden}
+  gap:6px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .share-style .pick-dot{width:12px;height:12px}
 /* A chosen chip carries the accent in its ring and its tint, and the label in the
    reader's own ink. The shared chip paints its label with the accent itself, and

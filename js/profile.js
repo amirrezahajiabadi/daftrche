@@ -4,15 +4,14 @@
    stat chips and the six badges with identical markup, which is visible as a
    blink on a theme flip or a rename. */
 import { safeSet, safeRemove, scheduleSave, readString, readJSON } from './store.js';
-import { $, dayKey } from './utils.js';
+import { $, dayKey, faNum } from './utils.js';
 import { state } from './state.js';
 import { showNotice } from './dialog.js';
 import { QORQORI_AVATAR, qorqoriMarkup } from './qorqori.js';
-import { RIZOLO_AVATAR, rizoloMarkup } from './rizolo.js';
-import { KHABALO_AVATAR, khabaloMarkup } from './khabalo.js';
-import { FEKRBAZ_AVATAR, fekrbazMarkup } from './fekrbaz.js';
-import { JINGOOL_AVATAR, jingoolMarkup } from './jingool.js';
 import { refreshAchievements } from './achievementsview.js';
+import { getHistory } from './focushistory.js';
+import { collectTotals } from './ledger.js';
+import { scoreOf, rankOf } from './achievements.js';
 
 const AV_KEY = 'daftarche-avatar';
 const PHOTO_KEY = 'daftarche-photo';
@@ -28,62 +27,31 @@ const SEEN_KEY = 'daftarche-firstseen';
    Both live in localStorage under their own key, so clearing one leaves the
    other exactly where it was. */
 
-/* ═══ Daftarche's Five Characters (Defined Here — No External Dependency) ═══
-   Only these five exist in the character system. Any stored value that is not
-   one of them (old human avatars, legacy photo uploads, unknown ids)
-   resolves to Qorqori. */
+/* ═══ Single Mascot: Qorqori ═══
+   Daftarche v4 streamlines the companion system to one cohesive mascot
+   (Qorqori). Any older stored character id resolves smoothly to Qorqori. */
 const AVATARS = [
   {
     id: 'qorqori', name: 'قورقوری',
     svg: QORQORI_AVATAR
   },
-  {
-    id: 'rizolo', name: 'ریزولو',
-    svg: RIZOLO_AVATAR
-  },
-  {
-    id: 'khabalo', name: 'خوابالو',
-    svg: KHABALO_AVATAR
-  },
-  {
-    id: 'fekrbaz', name: 'فکرباز',
-    svg: FEKRBAZ_AVATAR
-  },
-  {
-    id: 'jingool', name: 'جینگول',
-    svg: JINGOOL_AVATAR
-  },
 ];
 
-/* ── Character (read once, then kept in memory) ──
-   Storage used to be parsed on every call — and write back a corrected value
-   when it did not recognise one — and it is read once per header button on
-   every profile render. It is a choice that changes only when the user makes
-   it, so it is loaded once and the answer is reused. */
 let charCache = null;
 
 export function getAvatar() {
   if (charCache) return charCache;
-  /* A malformed value falls back to the default companion, as it always did â€”
-     through the guarded reader so an unreadable store is not a throw either. */
   const stored = readJSON(AV_KEY, null);
-  if (stored && typeof stored === 'object' && stored.type === 'char' && AVATARS.some(x => x.id === stored.id)) {
+  if (stored && typeof stored === 'object' && stored.type === 'char' && stored.id === 'qorqori') {
     charCache = stored;
   } else {
-    // Stale/unknown stored avatar (removed human avatars, old photos, bad data) → Qorqori.
     charCache = { type: 'char', id: 'qorqori' };
     scheduleSave(AV_KEY, charCache);
   }
   return charCache;
 }
 
-function setAvatar(a) {
-  charCache = a;
-  scheduleSave(AV_KEY, a);
-  renderProfile();
-}
-
-const charOf = a => AVATARS.find(x => x.id === a.id) || AVATARS[0];
+const charOf = () => AVATARS[0];
 
 /* The chosen companion, as a self-contained bust. Surfaces that cannot resolve
    the sprite file — the share card paints it onto a canvas — need the SVG
@@ -164,10 +132,6 @@ const PHOTO_PLACEHOLDER = '<svg class="ph-ico" viewBox="0 0 24 24" aria-hidden="
    and whether a photo is set. */
 const CHAR_INFO = {
   qorqori: { mark: qorqoriMarkup('default'), name: 'قورقوری', sub: 'همدم دفتَرچه' },
-  rizolo: { mark: rizoloMarkup('default'), name: 'ریزولو', sub: 'دوستِ شروع‌های کوچک' },
-  khabalo: { mark: khabaloMarkup('default'), name: 'خوابالو', sub: 'دوستِ روزهای آروم' },
-  fekrbaz: { mark: fekrbazMarkup('default'), name: 'فکرباز', sub: 'دوستِ لحظه‌های تمرکز' },
-  jingool: { mark: jingoolMarkup('default'), name: 'جینگول', sub: 'دوستِ لحظه‌های خوب' },
 };
 
 export const CHAR_QUOTES = {
@@ -175,26 +139,6 @@ export const CHAR_QUOTES = {
     'قورباغه‌ات رو اول صبح قورت بده، بقیه‌ش آسونه!',
     'هر قدم کوچیک تو، یک پرش بزرگ به سمت هدفه.',
     'نترس از کارهای سخت؛ با هم انجامش می‌دیم!',
-  ],
-  rizolo: [
-    'فقط دو دقیقه شروع کن؛ ادامه دادن آسون‌تر می‌شه.',
-    'کارهای بزرگ از همین ریزه‌کاری‌های کوچک شروع می‌شن.',
-    'یک کار تموم‌شده بهتر از صد تا کار شروع‌نشده‌ست.',
-  ],
-  khabalo: [
-    'استراحت هم بخشی از کاره؛ به خودت سخت نگیر.',
-    'آروم پیش برو، هر کاری به وقتش می‌رسه.',
-    'خستگی دشمن پیشرفته؛ هر وقت نیاز داشتی نفس بکش.',
-  ],
-  fekrbaz: [
-    'حواست رو جمع کن روی همین یک کار؛ دنیا منتظرت می‌مونه.',
-    'ذهنت رو از شلوغی خالی کن و غرق کار شو.',
-    'تمرکز عمیق یعنی هنر نه گفتن به حواس‌پرتی‌ها.',
-  ],
-  jingool: [
-    'کارها رو با شادی انجام بده؛ زندگی کوتاه‌تر از اخم کردنه!',
-    'یه لبخند بزن، امروز قراره کلی تیکِ قشنگ بخوره!',
-    'هر کاری که تموم می‌کنی، یک جشن کوچیکه!',
   ],
 };
 
@@ -251,11 +195,9 @@ function renderIdentity() {
 
 export function renderProfile() {
   renderIdentity();
-  /* A choice made in the picker is reflected on the tiles it was made on. The
-     grid is built once, so it never redraws itself — without this line the new
-     character would reach the card but not the tile it was chosen on. */
-  syncGridSelection();
   const name = $('#profileName'); if (name) name.textContent = state.userName || 'بدون اسم';
+  const editNameBtn = $('#profileEditName');
+  if (editNameBtn) editNameBtn.textContent = state.userName ? 'تغییر اسم' : 'اسم بذار';
 
   let firstSeen = readString(SEEN_KEY, '');
   if (!firstSeen) { firstSeen = dayKey(new Date()); safeSet(SEEN_KEY, firstSeen); }
@@ -263,6 +205,25 @@ export function renderProfile() {
   if (sub) {
     const d = new Date(firstSeen + 'T00:00:00');
     sub.textContent = 'عضو دفترچه از ' + d.toLocaleDateString('fa-IR', { month: 'long', year: 'numeric' });
+  }
+
+  const rankEl = $('#profileStatRank');
+  const doneEl = $('#profileStatDone');
+  const focusEl = $('#profileStatFocus');
+  if (rankEl || doneEl || focusEl) {
+    const tasks = Array.isArray(state.tasks) ? state.tasks : [];
+    const doneCount = tasks.filter(t => t && !t.deletedAt && t.done).length;
+    const focusMin = getHistory().reduce((sum, s) => sum + (Number(s?.actualDurationMin) || 0), 0);
+    if (rankEl) {
+      try {
+        const totals = collectTotals();
+        rankEl.textContent = rankOf(scoreOf(totals)).name;
+      } catch {
+        rankEl.textContent = 'تازه‌کار';
+      }
+    }
+    if (doneEl) doneEl.textContent = faNum(doneCount);
+    if (focusEl) focusEl.textContent = faNum(focusMin);
   }
 
   /* The shelf. The six badges this page used to paint itself are gone: they now
@@ -276,136 +237,6 @@ export function renderProfile() {
   /* The settings this page used to end with are not rendered here any more:
      they live on their own page now (js/settings.js), and this one only offers
      the door — so a theme flip or a rename has nothing left to repaint here. */
-}
-
-/* ═══ Character grid ═══
-   Built once, then only the highlight moves. The picker used to be rebuilt on
-   every open — five character sprites re-parsed and five listeners re-created
-   each time — and because the whole grid was replaced, the newly chosen tile
-   could not keep its halo. Now the tiles are made once, in one fragment, and
-   one delegated listener answers for all of them.
-
-   Semantics follow a radio group: exactly one item is checked, the checked one
-   is the only stop in the tab order, and the arrow keys move the choice.
-
-   The choice is staged, not applied. Tapping a tile (or arrowing onto it) only
-   moves the highlight; the «انتخاب» button under the grid commits it. That is
-   what makes the button mean something: before it existed, brushing a tile
-   with a fingertip on the way past already changed the companion, and there was
-   no way to look at the list without committing to whatever was touched. */
-
-/* The staged pick while the dialog is open. null means "nothing staged — the
-   saved character is the answer", which is also the state every close returns
-   to: an unconfirmed choice is dropped, not saved. */
-let stagedId = null;
-
-const shownId = () => stagedId || getAvatar().id;
-
-function stageChar(id) {
-  if (!id || !AVATARS.some(a => a.id === id)) return;
-  stagedId = id;
-  syncGridSelection();
-  syncApply();
-}
-
-/* The button is live exactly while there is something to confirm — a change
-   waiting. On open there is none, and a no-op save would only pretend. */
-function syncApply() {
-  const btn = $('#avatarApply');
-  if (btn) btn.disabled = stagedId === null || stagedId === getAvatar().id;
-}
-
-function buildGrid() {
-  const g = $('#avatarGrid'); if (!g) return;
-
-  if (!g.dataset.built) {
-    const frag = document.createDocumentFragment();
-    AVATARS.forEach(av => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'avatar-opt';
-      b.dataset.id = av.id;
-      b.setAttribute('role', 'radio');
-      /* The name is part of the choice, so the button announces it instead of
-         relying on the visible label alone. */
-      b.setAttribute('aria-label', `کاراکتر ${av.name}`);
-      b.innerHTML = av.svg + `<span>${av.name}</span>`;
-      frag.appendChild(b);
-    });
-    g.replaceChildren(frag);
-    g.dataset.built = '1';
-
-    g.addEventListener('click', e => {
-      const b = e.target.closest('.avatar-opt');
-      if (b) stageChar(b.dataset.id);
-    });
-
-    /* Choosing is moving: the arrow that reaches a tile also stages it, the
-       way a radio group behaves. The horizontal pair follows the writing
-       direction, so "next" is the same side of the list in RTL and LTR. */
-    g.addEventListener('keydown', e => {
-      const rtl = getComputedStyle(g).direction === 'rtl';
-      let step = 0;
-      if (e.key === 'ArrowDown') step = 1;
-      else if (e.key === 'ArrowUp') step = -1;
-      else if (e.key === 'ArrowRight') step = rtl ? -1 : 1;
-      else if (e.key === 'ArrowLeft') step = rtl ? 1 : -1;
-      else return;
-      e.preventDefault();
-      const tiles = [...g.querySelectorAll('.avatar-opt')];
-      const i = tiles.findIndex(t => t.getAttribute('aria-checked') === 'true');
-      const next = tiles[((i < 0 ? 0 : i) + step + tiles.length) % tiles.length];
-      next.focus();
-      stageChar(next.dataset.id);
-    });
-  }
-
-  syncGridSelection();
-}
-
-function syncGridSelection() {
-  const g = $('#avatarGrid'); if (!g) return;
-  const cur = shownId();
-  g.querySelectorAll('.avatar-opt').forEach(b => {
-    const on = b.dataset.id === cur;
-    b.classList.toggle('sel', on);
-    b.setAttribute('aria-checked', String(on));
-    b.tabIndex = on ? 0 : -1;
-    // The picker's entry point for the shared focus trap (see js/modal.js)
-    if (on) b.setAttribute('data-autofocus', '');
-    else b.removeAttribute('data-autofocus');
-  });
-}
-
-function openCharPicker() {
-  buildGrid();
-  /* Every open starts from what is actually saved: a choice abandoned last
-     time is not resurrected. */
-  stagedId = null;
-  syncGridSelection();
-  syncApply();
-  const ao = $('#avatarOverlay');
-  if (ao) ao.hidden = false;
-  /* Focus and the Tab loop belong to the shared containment (js/modal.js). The
-     tile marked data-autofocus in syncGridSelection is where it puts focus, so
-     a keyboard user starts on the character they already have and the arrow
-     keys carry on from there. */
-}
-
-/* Closing hands focus back to the card that opened the picker, so the keyboard
-   journey is a round trip instead of a dead end behind a closed dialog. */
-function closeCharPicker(commit = false) {
-  const ao = $('#avatarOverlay');
-  if (!ao || ao.hidden) return;
-  /* Read the staged value before it is cleared — the save repaints the card,
-     the grid and the header face in one go. */
-  const pick = stagedId;
-  stagedId = null;
-  ao.hidden = true;
-  if (commit && pick && pick !== getAvatar().id) setAvatar({ type: 'char', id: pick });
-  else syncGridSelection();
-  syncApply();
-  $('#charIdentity')?.focus();
 }
 
 export function initProfile() {
@@ -459,20 +290,14 @@ export function initProfile() {
     });
   });
 
-  /* ═══ Character picker ═══
-     Opened from the identity card — a different door than the photo's, and it
-     never touches the photo. */
-  $('#charIdentity')?.addEventListener('click', openCharPicker);
-  const ao = $('#avatarOverlay');
-  const close = $('#avatarClose');
-  /* Both buttons run through the one closer: «انتخاب» commits the staged pick,
-     «بستن» — like Escape and the scrim — throws it away. */
-  if (close) close.onclick = () => closeCharPicker();
-  const apply = $('#avatarApply');
-  if (apply) apply.onclick = () => closeCharPicker(true);
-  ao?.addEventListener('click', e => { if (e.target === e.currentTarget) closeCharPicker(); });
-  /* Escape closes the dialog globally (app.js); catching it here as well is what
-     returns focus to the identity card once the list is gone. */
-  ao?.addEventListener('keydown', e => { if (e.key === 'Escape') closeCharPicker(); });
+  /* ═══ Qorqori quote cycling ═══ */
+  $('#charQuote')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const q = $('#charQuote');
+    if (!q) return;
+    let next = randomCharQuote('qorqori');
+    if (q.textContent === `«${next}»`) next = randomCharQuote('qorqori');
+    q.textContent = `«${next}»`;
+  });
   $('#profileEditName')?.addEventListener('click', () => window.dispatchEvent(new CustomEvent('edit-name')));
 }

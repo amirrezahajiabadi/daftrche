@@ -77,8 +77,7 @@ const KEEP_NATIONAL = new Set([
 ]);
 const RELIGIOUS = /امام|پیامبر|رسول اکرم|حضرت|ولادت|وفات|رحلت|عید سعید|عید فطر|عید قربان|عید غدیر|غدیر|تاسوعا|عاشورا|اربعین|شب قدر|عرفه|مبعث|هجرت|نیمه شعبان|قائم|اهل سنت|ضربت خوردن/;
 const DAY_PREFIX = /^\s*[۰-۹\d]+\s/;
-const isSolar = title => KEEP_NATIONAL.has(title)
-  || (!RELIGIOUS.test(title) && !DAY_PREFIX.test(title));
+const isIncludedOccasion = title => KEEP_NATIONAL.has(title) || !DAY_PREFIX.test(title);
 
 /* The dataset repeats the lunar or Gregorian date in brackets at the end of many
    titles («… [ ٢٥ رجب ]»). The calendar already shows the Jalali day, so the
@@ -100,6 +99,9 @@ function fromDates(jy, jm, jd, gregorian) {
   return back.jy === jy && back.jm === jm && back.jd === jd;
 }
 
+const isSolar = title => KEEP_NATIONAL.has(title)
+  || (!RELIGIOUS.test(title) && !DAY_PREFIX.test(title));
+
 async function loadYear(year) {
   const url = `${SOURCE}/${year}/shamsi.json`;
   const res = await fetch(url);
@@ -110,10 +112,10 @@ async function loadYear(year) {
       const title = trimTitle(row.title_fa);
       const date = String(row.date_shamsi || '');
       const m = date.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-      if (!title || !m || GENERIC.has(title) || !isSolar(title)) return null;
+      if (!title || !m || GENERIC.has(title) || !isIncludedOccasion(title)) return null;
       const jy = Number(m[1]), jm = Number(m[2]), jd = Number(m[3]);
       if (!fromDates(jy, jm, jd, row.date_gregorian)) return null;
-      return { jy, jm, jd, title, holiday: !!row.is_holiday };
+      return { jy, jm, jd, title, holiday: !!row.is_holiday, solar: isSolar(title) };
     })
     .filter(Boolean);
 }
@@ -122,7 +124,7 @@ async function loadYear(year) {
    («۱ فروردینجشن نوروز/جشن سال نو»), and the first row of each month packs the
    whole month into one cell. So the prefix is removed and the month summary —
    the only row long enough to be one — is dropped. */
-const DB_PREFIX = /^\s*[۰-۹\d]+\s+(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)\s*/;
+const DB_PREFIX = /^\s*[۰-۹\d]+\s+(فروردین|اردیبهشت|خرداد|تیر|اَمرداد|امرداد|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)\s*/;
 async function loadDatabase(fromYear, toYear) {
   if (toYear < fromYear) return [];
   let DatabaseSync;
@@ -152,10 +154,10 @@ async function loadDatabase(fromYear, toYear) {
       const raw = String(row.event || '');
       if (raw.length > 120) return null;             // the month-summary row
       const title = trimTitle(raw.replace(DB_PREFIX, ''));
-      if (!title || GENERIC.has(title) || !isSolar(title)) return null;
+      if (!title || GENERIC.has(title) || !isIncludedOccasion(title)) return null;
       const jy = Number(row.year), jm = Number(row.month), jd = Number(row.day);
       if (!fromDates(jy, jm, jd, row.date)) return null;
-      return { jy, jm, jd, title, holiday: !!row.is_holiday };
+      return { jy, jm, jd, title, holiday: !!row.is_holiday, solar: isSolar(title) };
     })
     .filter(Boolean);
 }
@@ -231,7 +233,7 @@ async function main() {
      their own rows to YEARS and nothing to this table. */
   const fixedKey = new Map();
   for (const r of rows) {
-    if (!byYear.has(r.jy)) continue;
+    if (!byYear.has(r.jy) || !r.solar) continue;
     const key = `${normalize(r.title)}|${r.jm}-${r.jd}`;
     const entry = fixedKey.get(key) || { m: r.jm, d: r.jd, title: r.title, years: new Set(), holiday: false };
     entry.years.add(r.jy);
@@ -263,11 +265,8 @@ async function main() {
      ${DB_SOURCE}
      (the database is read only for the ${EXTRA_YEARS} years past the JSON export)
 
-   Solar only. The official Solar Hijri calendar and Iran's own occasions are
-   what this app is for, so the lunar (Hijri) occasions — the religious days that
-   move every year — are left out at build time. A handful of national dates
-   whose names mention a religious figure (Imam Khomeini's passing, 14 Khordad…)
-   are solar, fixed, and stay.
+   Official Iranian solar and lunar (Hijri) occasions in RANGE live in YEARS,
+   while FIXED holds fixed solar occasions for years outside RANGE.
 
    Structure:
      TITLES — every occasion name once; the rows below point into it.

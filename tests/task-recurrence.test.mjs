@@ -23,11 +23,16 @@ import {
   buildNextRecurringTaskPayload,
 } from '../js/task-recurrence.js';
 
+test('adding a subtask with an existing ID leaves both independently editable', () => {
+  const original = [{ id: 'same', text: 'اول', done: false }];
+  const list = addSubtaskItem(original, 'دوم', 'same');
+  assert.notEqual(list[1].id, list[0].id);
+  assert.deepEqual(toggleSubtaskItem(list, list[1].id).map(item => item.done), [false, true]);
+});
+
 import { state, normalizeTask } from '../js/state.js';
 import { resetPending, flushPending } from '../js/store.js';
 import { createTask, updateTask, toggleTaskDone } from '../js/taskrepo.js';
-import { setSyncEnabled, clearOutbox, peekBatch } from '../js/outbox.js';
-import { projectTaskForSync } from '../js/sync-projection.js';
 import { jalaliToDate, dateToJalali } from '../js/jalali.js';
 import { dayKey } from '../js/utils.js';
 import {
@@ -53,8 +58,6 @@ function resetEnv() {
   resetPending();
   const storage = new FakeStorage();
   globalThis.localStorage = storage;
-  clearOutbox();
-  setSyncEnabled(false);
   state.tasks = [];
   return storage;
 }
@@ -124,7 +127,6 @@ test('Recurrence: computeNextDueDate handles daily, weekly, Jalali monthly clamp
 
 test('TaskRepo Recurrence: completing a recurring task spawns one next occurrence with reset subtasks', () => {
   resetEnv();
-  setSyncEnabled(true);
 
   const created = createTask({
     id: 'rec-1',
@@ -163,30 +165,21 @@ test('TaskRepo Recurrence: completing a recurring task spawns one next occurrenc
   // and updating an already-done task does not spawn duplicates
   updateTask('rec-1', { text: 'مرور هفتگی (ویرایش)' });
   assert.equal(state.tasks.length, 2);
-
-  // Outbox includes both original completion and spawned task creation
-  const batch = peekBatch(50);
-  assert.equal(batch.length, 2);
 });
 
-test('Sync Projection & Legacy Compatibility: preserves subtasks/repeat and safely defaults legacy tasks', () => {
+test('Legacy Compatibility: preserves subtasks/repeat and safely defaults legacy tasks', () => {
   const legacy = normalizeTask({ id: 'legacy-1', text: 'تسک قدیمی', done: false });
   assert.ok(legacy);
   assert.deepEqual(legacy.subtasks, []);
   assert.equal(legacy.repeat, null);
 
-  const payload = projectTaskForSync({
-    id: 'sync-sub-1',
+  const built = buildNextRecurringTaskPayload({
+    id: 'rec-sub-1',
     text: 'تسک با زیرکار',
     repeat: 'daily',
     subtasks: [{ id: 'a', text: 'گام ۱', done: true }],
     notifiedStatus: 'soon',
-  });
-  assert.equal(payload.repeat, 'daily');
-  assert.deepEqual(payload.subtasks, [{ id: 'a', text: 'گام ۱', done: true }]);
-  assert.equal('notifiedStatus' in payload, false);
-
-  const built = buildNextRecurringTaskPayload(payload, '2026-09-22');
+  }, '2026-09-22');
   assert.equal(built.repeat, 'daily');
   assert.equal(built.dueDate, '2026-09-23');
   assert.deepEqual(built.subtasks, [{ id: 'a', text: 'گام ۱', done: false }]);

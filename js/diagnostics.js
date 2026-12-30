@@ -3,6 +3,8 @@
    Guarantees zero tracking, zero remote telemetry, and strict redaction of user data.
 */
 
+import { readString, safeSet, safeRemove } from './store.js';
+
 export const DIAGNOSTICS_STORAGE_KEY = 'daftarche_diag_v1';
 export const MAX_DIAGNOSTIC_ENTRIES = 30;
 
@@ -102,7 +104,7 @@ export function sanitizeError(err, source = 'app', build = null, now = Date.now(
 export function getDiagnostics() {
   if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(DIAGNOSTICS_STORAGE_KEY);
+    const raw = readString(DIAGNOSTICS_STORAGE_KEY, '');
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -122,16 +124,14 @@ export function pushDiagnosticEntry(entry) {
     const current = getDiagnostics();
     current.push(entry);
     const trimmed = current.slice(-MAX_DIAGNOSTIC_ENTRIES);
-    localStorage.setItem(DIAGNOSTICS_STORAGE_KEY, JSON.stringify(trimmed));
-  } catch (err) {
-    // If quota exceeded, aggressively shrink to last 10 entries and retry once
-    try {
-      const current = getDiagnostics().slice(-10);
-      current.push(entry);
-      localStorage.setItem(DIAGNOSTICS_STORAGE_KEY, JSON.stringify(current));
-    } catch {
-      // Ignore if storage is completely blocked
+    if (!safeSet(DIAGNOSTICS_STORAGE_KEY, JSON.stringify(trimmed))) {
+      // If quota exceeded, aggressively shrink to last 10 entries and retry once
+      const shrunk = getDiagnostics().slice(-10);
+      shrunk.push(entry);
+      safeSet(DIAGNOSTICS_STORAGE_KEY, JSON.stringify(shrunk));
     }
+  } catch {
+    // Ignore if storage is completely blocked
   }
 }
 
@@ -140,11 +140,7 @@ export function pushDiagnosticEntry(entry) {
  */
 export function clearDiagnostics() {
   if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.removeItem(DIAGNOSTICS_STORAGE_KEY);
-  } catch {
-    // Ignore
-  }
+  safeRemove(DIAGNOSTICS_STORAGE_KEY);
 }
 
 /**

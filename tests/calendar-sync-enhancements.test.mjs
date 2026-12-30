@@ -132,3 +132,42 @@ test('tasks.js moveTaskToDay moves task and returns false for unknown task', asy
   // Clean up
   state.tasks = state.tasks.filter(t => t.id !== 'test-move-1');
 });
+
+test('calendar RTL, touch hit-area, mobile day-before-occasions ordering, and cross-theme consistency', () => {
+  const calCss = read('css/calendar.css');
+  const plannerCss = read('css/planner.css');
+  const calJs = read('js/calendar.js');
+  const plannerJs = read('js/planner.js');
+  const glassCss = read('css/glass.css');
+
+  // 1. RTL centering of 3px plan bar (no inset-inline-start:50% + translateX(-50%) bug)
+  assert.doesNotMatch(calCss, /\.pcal-plan\{[^}]*translateX\(-50%\)/);
+  assert.match(calCss, /\.pcal-plan\{[^}]*margin-inline:auto/);
+
+  // 2. 44px touch target expansion on month arrows & non-colliding birthday+occasion dot
+  assert.match(calCss, /\.pcal-nav::after\{[^}]*inset:-5px/);
+  assert.match(calCss, /\.pcal-cell\.is-birthday\.has-occ \.pcal-mark\{[^}]*inset-inline-start:8px/);
+
+  // 3. Mobile order puts selected day (#calDay / .pcal-day) before monthly occasions (#calMonthList)
+  assert.match(calCss, /\.pcal-day\{min-width:0;order:2\}/);
+  assert.match(calCss, /#calMonthList\{order:3\}/);
+
+  // 4. RTL month nav buttons: previous month on right (-1, > chevron) and next month on left (+1, < chevron)
+  const prevIdx = calJs.indexOf('data-move="-1"');
+  const nextIdx = calJs.indexOf('data-move="1"');
+  assert.ok(prevIdx > -1 && nextIdx > prevIdx, 'prev month button comes first in RTL DOM');
+
+  // 5. Today button disabled/calm state when viewing today & smart subscribe avoiding grid destruction
+  assert.ok(calJs.includes("todayBtn.classList.toggle('is-here', isHere)"), 'calendar toggles .is-here state');
+  assert.ok(calJs.includes('gridMetaSig'), 'calendar tracks metadata signature in subscribe');
+
+  // 6. Planner hides empty timeline box, passes explicit slot=false, shows Hijri+Gregorian, 44px add button
+  assert.doesNotMatch(plannerJs, /هیچ کار زمان‌بندی‌شده‌ای ثبت نشده/);
+  assert.ok(plannerJs.includes('untimedTasks.map(t => rowEl(t, false))'), 'untimed tasks pass explicit slot=false');
+  assert.ok(plannerJs.includes('doneHere.map(t => rowEl(t, false))'), 'done-here tasks pass explicit slot=false');
+  assert.ok(plannerJs.includes('fa-IR-u-ca-islamic'), 'day header includes Hijri date alongside Gregorian');
+  assert.match(plannerCss, /\.wk-go\{[^}]*width:44px;height:44px/);
+
+  // 7. Glass theme covers calendar cards (.pcal-wrap, .pcal-month, .wk-panel)
+  assert.ok(glassCss.includes('.pcal-wrap,.pcal-month,.wk-panel'), 'glass.css styles calendar and day panel cards');
+});

@@ -25,10 +25,13 @@ import {
   computeCourseStats,
   computeSemesterSummary,
   mergeStudyData,
+  STUDY_TIME_SLOTS,
+  getSessionSlotIndices,
+  buildWeeklyTimetable,
 } from '../js/study-logic.js';
+import { buildPdfFromJpeg } from '../js/study-export.js';
 import { createTask, updateTask } from '../js/taskrepo.js';
 import { state, normalizeTask } from '../js/state.js';
-import { projectTaskForSync, projectBookProgressForSync } from '../js/sync-projection.js';
 import { collectBackup, parseBackup, applyBackup, mergeBackup } from '../js/backup.js';
 import { STORAGE_KEYS } from '../js/constants.js';
 import { resetPending } from '../js/store.js';
@@ -205,7 +208,7 @@ test('mergeStudyData: resolves conflicts by version, updatedAt, and tombstones',
   assert.ok(byId.has('c4'));
 });
 
-test('taskrepo, sync-projection, and backup preserve courseId and daftarche-study seamlessly', () => {
+test('taskrepo, backup and merge preserve courseId and daftarche-study seamlessly', () => {
   const prevTasks = state.tasks;
   try {
     state.tasks = [];
@@ -221,12 +224,6 @@ test('taskrepo, sync-projection, and backup preserve courseId and daftarche-stud
     const updated = updateTask(created.record.id, { courseId: 'crs-algo' });
     assert.equal(updated.ok, true);
     assert.equal(updated.record.courseId, 'crs-algo');
-
-    const taskWire = projectTaskForSync(updated.record);
-    assert.equal(taskWire.courseId, 'crs-algo');
-
-    const bookWire = projectBookProgressForSync({ id: 'b1', title: 'جزوه شبکه', courseId: 'crs-net', lastPage: 4, numPages: 50 });
-    assert.equal(bookWire.courseId, 'crs-net');
 
     const studyKey = STORAGE_KEYS.study;
     const src = new FakeStorage({
@@ -353,4 +350,62 @@ test('Jalali week parity, schedule conflict detection & next class highlight', (
 
   const doneSpot = getNextClassHighlight(courses, '2026-11-21', 15 * 60, { parityOverride: 'even' });
   assert.equal(doneSpot.state, 'done');
+});
+
+test('STUDY_TIME_SLOTS, getSessionSlotIndices, and buildWeeklyTimetable map 8-20 slots cleanly', () => {
+  assert.equal(STUDY_TIME_SLOTS.length, 6);
+  assert.equal(STUDY_TIME_SLOTS[0].start, 480);
+  assert.equal(STUDY_TIME_SLOTS[0].end, 600);
+  assert.equal(STUDY_TIME_SLOTS[5].start, 1080);
+  assert.equal(STUDY_TIME_SLOTS[5].end, 1200);
+
+  assert.deepEqual(getSessionSlotIndices(480, 600), [0]);
+  assert.deepEqual(getSessionSlotIndices(540, 720), [0, 1]);
+  assert.deepEqual(getSessionSlotIndices(420, 480), []);
+  assert.deepEqual(getSessionSlotIndices(1200, 1260), []);
+
+  const courses = [
+    {
+      id: 'c-1',
+      name: 'ساختمان داده',
+      sessions: [
+        { dayOfWeek: 0, timeFrom: 8 * 60, timeTo: 10 * 60, room: '۱۰۲' },
+        { dayOfWeek: 0, timeFrom: 20 * 60, timeTo: 21 * 60, room: 'آنلاین' },
+      ],
+    },
+    {
+      id: 'c-2',
+      name: 'آزمایشگاه مدار',
+      sessions: [
+        { dayOfWeek: 2, timeFrom: 14 * 60, timeTo: 16 * 60, parity: 'even' },
+      ],
+    },
+  ];
+
+  const allTt = buildWeeklyTimetable(courses, '2026-11-21', { parityFilter: 'all' });
+  assert.equal(allTt.totalSessions, 3);
+  assert.equal(allTt.days.length, 2);
+  assert.equal(allTt.days[0].dayName, 'شنبه');
+  assert.equal(allTt.days[0].isToday, true);
+  assert.equal(allTt.days[0].cells[0].length, 1);
+  assert.equal(allTt.days[0].cells[0][0].courseName, 'ساختمان داده');
+  assert.equal(allTt.days[0].extraSessions.length, 1);
+  assert.equal(allTt.days[1].cells[3][0].courseName, 'آزمایشگاه مدار');
+
+  const oddTt = buildWeeklyTimetable(courses, '2026-11-21', { parityFilter: 'odd' });
+  assert.equal(oddTt.totalSessions, 2);
+  assert.equal(oddTt.days.length, 1);
+});
+
+test('buildPdfFromJpeg generates valid single-page PDF 1.4 binary with exact xref', () => {
+  const fakeJpeg = new Uint8Array([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0xFF, 0xD9]);
+  const pdfBytes = buildPdfFromJpeg(fakeJpeg, 1600, 900);
+  assert.ok(pdfBytes instanceof Uint8Array);
+  assert.ok(pdfBytes.length > 200);
+  const text = new TextDecoder().decode(pdfBytes);
+  assert.ok(text.startsWith('%PDF-1.4\n'));
+  assert.ok(text.includes('/Filter /DCTDecode'));
+  assert.ok(text.includes('/Width 1600 /Height 900'));
+  assert.ok(text.includes('xref\n0 6\n'));
+  assert.ok(text.endsWith('%%EOF\n'));
 });

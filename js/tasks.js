@@ -1,10 +1,20 @@
 import { state, getTask } from './state.js';
-import { saveTasks, requestPersistentStorage, loadStudy } from './store.js';
-import { normalizeStudyData, courseColorCss } from './study-logic.js';
+import { saveTasks, requestPersistentStorage } from './store.js';
 import { taskRepo, createTask, updateTask, softDeleteTask, restoreTask, reorderTasks } from './taskrepo.js';
 import { prefersReducedMotion } from './motion.js';
-import { $, faNum, startOfToday, dueKeyFromOffset, normalizeFa, parseDurationMin, formatDuration, formatClock, parseTimeRange, reorderSubset, isOverdueTask, stepOrder, esc } from './utils.js';
-import { REPEAT_LABELS, calcSubtaskProgress, toggleSubtaskItem } from './task-recurrence.js';
+import { $, faNum, startOfToday, dueKeyFromOffset, normalizeFa, parseDurationMin, formatDuration, formatClock, parseTimeRange, reorderSubset, isOverdueTask, stepOrder } from './utils.js';
+import { toggleSubtaskItem } from './task-recurrence.js';
+import {
+  refreshDurChip,
+  dueLabel as _dueLabel,
+  refreshDueChip as _refreshDueChip,
+  timeRangeLabel,
+  repeatChipHtml,
+  courseChipHtml,
+  subtaskChipHtml,
+  subtaskListHtml,
+} from './task-chips.js';
+export { timeRangeLabel };
 import { P_LABEL, CATS, ICONS, PRI_ICONS, LIB_ICONS } from './constants.js';
 import { notify } from './bus.js';
 import { bellHtml, refreshBell, setTaskNotify, notificationsSupported, bindPersistence } from './notifications.js';
@@ -92,95 +102,9 @@ function animateChipFlip(chip) {
   setTimeout(() => chip.classList.remove('flipped'), 450);
 }
 
-/* ── Estimated Duration ── */
-function refreshDurChip(li, task) {
-  const btn = li.querySelector('.dur-chip');
-  if (!btn) return;
-  if (!task.durationMin) {
-    btn.className = 'dur-chip none';
-    btn.textContent = '+ زمان';
-    btn.title = 'افزودن زمان تقریبی';
-    return;
-  }
-  const label = formatDuration(task.durationMin);
-  btn.className = 'dur-chip';
-  btn.textContent = label;
-  btn.title = `زمان تقریبی: ${label} — کلیک برای تغییر`;
-}
-
 /* ── Due Date (Jalali) ── */
-export function dueLabel(key) {
-  if (!key) return null;
-  const d = new Date(key + 'T00:00:00');
-  const diff = Math.round((d - startOfToday()) / 864e5);
-  const date = formatJalaliDate(d);
-  if (diff < 0) return { cls: 'late', text: 'گذشته از مهلت', date };
-  if (diff === 0) return { cls: 'today', text: 'امروز', date };
-  if (diff === 1) return { cls: 'soon', text: 'فردا', date };
-  if (diff === 2) return { cls: 'soon', text: 'پس‌فردا', date };
-  if (diff <= 7) return { cls: 'soon', text: `${faNum(diff)} روز دیگه`, date };
-  return { cls: 'far', text: date, date, ltr: true };
-}
-function refreshDueChip(li, task) {
-  const btn = li.querySelector('.due-chip');
-  if (!btn) return;
-  if (!task.dueDate) { btn.className = 'due-chip none'; btn.innerHTML = '+ مهلت'; btn.title = 'افزودن مهلت'; return; }
-  const dl = dueLabel(task.dueDate);
-  // A completed task never reads as overdue — show its date neutrally instead
-  const doneLate = task.done && dl.cls === 'late';
-  btn.className = `due-chip ${doneLate ? 'far' : dl.cls}`;
-  btn.innerHTML = doneLate || dl.ltr ? `<span dir="ltr">${doneLate ? dl.date : dl.text}</span>` : dl.text;
-  btn.title = `مهلت — ${dl.date} — کلیک برای تغییر`;
-}
-
-/* ── Planned span ──
-   «۱۴:۰۰ تا ۱۶:۰۰» — the part of the day a task is meant for, or null when it
-   has none. One function because three lists show it (the planner, the task
-   list, today): a span that read differently in each would be a bug in two of
-   them. It is a plan, not an alarm — nothing rings from it. */
-export function timeRangeLabel(task) {
-  const from = formatClock(task && task.timeFrom);
-  const to = formatClock(task && task.timeTo);
-  return from && to ? `${from} تا ${to}` : null;
-}
-
-const REPEAT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 014-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 01-4 4H3"/></svg>';
-const SUBTASK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>';
-
-function repeatChipHtml(task) {
-  if (!task || !task.repeat || !REPEAT_LABELS[task.repeat]) return '';
-  return `<span class="repeat-chip" title="تکرار ${esc(REPEAT_LABELS[task.repeat])}">${REPEAT_ICON}<span>${esc(REPEAT_LABELS[task.repeat])}</span></span>`;
-}
-
-function courseChipHtml(task) {
-  if (!task || !task.courseId) return '';
-  const data = normalizeStudyData(state.study && typeof state.study === 'object' ? state.study : loadStudy());
-  const course = data.courses.find(c => c && !c.deletedAt && c.id === task.courseId);
-  if (!course) return '';
-  return `<span class="course-chip" style="--course-c:${courseColorCss(course.colorToken)}" title="درس مرتبط: ${esc(course.name)}">${esc(course.name)}</span>`;
-}
-
-function subtaskChipHtml(task) {
-  const subs = Array.isArray(task?.subtasks) ? task.subtasks : [];
-  if (!subs.length) return '';
-  const { done, total } = calcSubtaskProgress(subs);
-  const allDone = done === total && total > 0;
-  return `<button type="button" class="sub-chip${allDone ? ' all-done' : ''}" aria-expanded="false" title="مشاهده زیرکارها">${SUBTASK_ICON}<span>${faNum(done)}/${faNum(total)}</span></button>`;
-}
-
-function subtaskListHtml(task, expanded = false) {
-  const subs = Array.isArray(task?.subtasks) ? task.subtasks : [];
-  if (!subs.length) return '';
-  const items = subs.map(s => `
-    <li class="subtask-item${s.done ? ' done' : ''}">
-      <button type="button" class="subtask-toggle" data-sub-id="${esc(s.id)}" aria-pressed="${Boolean(s.done)}">
-        <span class="subtask-box" aria-hidden="true">${s.done ? '✓' : ''}</span>
-        <span class="subtask-text">${esc(s.text)}</span>
-      </button>
-    </li>
-  `).join('');
-  return `<ul class="subtask-list"${expanded ? '' : ' hidden'}>${items}</ul>`;
-}
+export const dueLabel = key => _dueLabel(key, formatJalaliDate);
+const refreshDueChip = (li, task) => _refreshDueChip(li, task, formatJalaliDate);
 
 /* ── Build Item ── */
 function createTaskEl(task, delay = 0) {
@@ -307,7 +231,7 @@ export function updateCountersAndProgress() {
       bar.classList.toggle('full', pct === 100);
       if (text) {
         text.innerHTML = pct === 100
-          ? `آفرین! هر <b>${faNum(todayTotal)}</b> کار امروز انجام شد ${LIB_ICONS?.spark || '✨'}`
+          ? `آفرین! هر <b>${faNum(todayTotal)}</b> کار امروز انجام شد ${LIB_ICONS.spark}`
           : `<b>${faNum(doneToday.length)}</b> از <b>${faNum(todayTotal)}</b> کار انجام شده · ${faNum(pct)}٪`;
       }
     }
@@ -463,8 +387,8 @@ export function renderList(force = false) {
     state.filter, state.catFilter, state.noDue, state.query,
     rows.length,
     rows.map(t => {
-      const p = calcSubtaskProgress(t.subtasks);
-      return `${t.id}:${t.done ? 1 : 0}:${t.p || 'mid'}:${t.dueDate || ''}:${t.repeat || ''}:${p.done}/${p.total}`;
+      const subs = Array.isArray(t.subtasks) ? t.subtasks.map(s => `${s.id}:${s.done ? 1 : 0}:${s.text || ''}`).join(';') : '';
+      return `${t.id}:${t.done ? 1 : 0}:${t.p || 'mid'}:${t.cat || 'misc'}:${t.dueDate || ''}:${t.durationMin || ''}:${t.timeFrom ?? ''}:${t.timeTo ?? ''}:${t.courseId || ''}:${t.notify ? 1 : 0}:${t.repeat || ''}:${t.text || ''}:${subs}`;
     }).join(',')
   ].join('|');
 
@@ -473,6 +397,7 @@ export function renderList(force = false) {
     return;
   }
   lastRenderSig = currentSig;
+  if (listObserver) { listObserver.disconnect(); listObserver = null; }
   const win = computeWindowSlice(rows, 0, CHUNK_SIZE);
   renderedCount = win.renderedCount;
 
@@ -629,14 +554,15 @@ function showUndo(task, index) {
   undoTimer = setTimeout(commitUndo, 5000);
 }
 function commitUndo() {
+  undoQueue = [];
+  if (typeof document === 'undefined') return;
   const toast = $('#undoToast');
   if (toast) {
     toast.classList.remove('show');
     setTimeout(() => { toast.hidden = true; }, 300);
   }
-  undoQueue = [];
 }
-function performUndo() {
+export function performUndo() {
   if (!undoQueue.length) return;
   clearTimeout(undoTimer);
   const items = undoQueue.slice();
@@ -651,9 +577,11 @@ function performUndo() {
         const at = Math.min(index, state.tasks.length);
         state.tasks.splice(at, 0, task);
       }
-      restoreTask(task.id);
+      if (!task.deletedAt) task.deletedAt = Date.now();
+      if (task.id) restoreTask(task.id);
+      else { task.deletedAt = null; save(); notify(); }
     }
-    renderList();
+    if (typeof document !== 'undefined') renderList();
     commitUndo();
     return;
   }
@@ -664,22 +592,26 @@ function performUndo() {
     const at = Math.min(index, state.tasks.length);
     state.tasks.splice(at, 0, task);
   }
-  restoreTask(task.id);
+  if (!task.deletedAt) task.deletedAt = Date.now();
+  if (task.id) restoreTask(task.id);
+  else { task.deletedAt = null; save(); notify(); }
 
-  const shown = visible();
-  const lEl = getListEl();
-  if (lEl && shown.includes(task)) {
-    const el = createTaskEl(task);
-    const pos = shown.indexOf(task);
-    const nextId = shown[pos + 1]?.id;
-    const nextEl = nextId ? lEl.querySelector(`[data-id="${nextId}"]`) : null;
-    if (nextEl) lEl.insertBefore(el, nextEl);
-    else if (sentinelEl && sentinelEl.isConnected) lEl.insertBefore(el, sentinelEl);
-    else lEl.appendChild(el);
-    renderedCount++;
+  if (typeof document !== 'undefined') {
+    const shown = visible();
+    const lEl = getListEl();
+    if (lEl && shown.includes(task)) {
+      const el = createTaskEl(task);
+      const pos = shown.indexOf(task);
+      const nextId = shown[pos + 1]?.id;
+      const nextEl = nextId ? lEl.querySelector(`[data-id="${nextId}"]`) : null;
+      if (nextEl) lEl.insertBefore(el, nextEl);
+      else if (sentinelEl && sentinelEl.isConnected) lEl.insertBefore(el, sentinelEl);
+      else lEl.appendChild(el);
+      renderedCount++;
+    }
+    updateEmpty();
+    updateCountersAndProgress();
   }
-  updateEmpty();
-  updateCountersAndProgress();
   commitUndo();
 }
 
@@ -739,13 +671,13 @@ export function clearDoneTasks() {
   const currentTasks = Array.isArray(state.tasks) ? state.tasks : [];
   const doneEntries = [];
   currentTasks.forEach((task, index) => {
-    if (task && task.done) {
+    if (task && task.done && !task.deletedAt) {
       doneEntries.push({ task, index });
     }
   });
   if (!doneEntries.length) return;
   const doneIds = new Set(doneEntries.map(e => e.task.id));
-  state.tasks = currentTasks.filter(t => t && !t.done);
+  state.tasks = currentTasks.filter(t => t && (!t.done || t.deletedAt));
   save();
   if (state.session && doneIds.has(state.session.taskId)) clearFocus();
 
@@ -1482,7 +1414,11 @@ export function initAddForm() {
      of event on the form keeps the toggle's dot and the empty-submit message in
      step with it, instead of a call in each of those handlers. */
   $('#addForm').addEventListener('click', syncMoreBtn);
-  $('#addForm').addEventListener('input', () => { syncMoreBtn(); if (addErr) addErr.hidden = true; });
+  $('#addForm').addEventListener('input', () => {
+    syncMoreBtn();
+    if (addErr) addErr.hidden = true;
+    $('#taskInput')?.removeAttribute('aria-invalid');
+  });
 
   $('#addForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -1496,10 +1432,11 @@ export function initAddForm() {
       form.classList.add('shake'); setTimeout(() => form.classList.remove('shake'), 350);
       /* A shake alone says «no» without saying why. */
       if (addErr) addErr.hidden = false;
-      if (input) input.focus();
+      if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); }
       return;
     }
     if (addErr) addErr.hidden = true;
+    if (input) input.removeAttribute('aria-invalid');
     const parsed = parseQuickAdd(raw);
     const text = parsed.text || raw;
     const dueVal = parsed.dueDate || (state.selDue === 'none' ? undefined

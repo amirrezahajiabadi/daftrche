@@ -11,11 +11,12 @@ import { createTask, toggleTaskDone } from './taskrepo.js';
 import { getBooks, updateBook, renderShelf } from './library.js';
 import { openDuePicker } from './duepicker.js';
 import { openFocus } from './focus.js';
-import { confirmDialog } from './dialog.js';
+import { confirmDialog, showNotice } from './dialog.js';
 import { LIB_ICONS } from './constants.js';
 import { formatJalaliDate } from './jalali.js';
 import {
   STUDY_WEEKDAYS,
+  STUDY_TIME_SLOTS,
   STUDY_ROLES,
   COURSE_COLOR_TOKENS,
   COURSE_COLOR_LABELS,
@@ -36,6 +37,7 @@ import {
   getClassStatus,
   computeCourseStats,
   computeSemesterSummary,
+  buildWeeklyTimetable,
 } from './study-logic.js';
 
 let scheduleMode = 'today'; // 'today' | 'week'
@@ -195,6 +197,17 @@ function renderTodayClassRow(item, nowMin) {
     </li>`;
 }
 
+function renderTimeSlotStrip(classes = []) {
+  const cells = STUDY_TIME_SLOTS.map(slot => {
+    const hasClass = classes.some(c => c.timeFrom < slot.end && slot.start < c.timeTo);
+    return `
+      <div class="study-slot-head-cell${hasClass ? ' is-occupied' : ''}" title="${esc(slot.rangeLabel)}">
+        <span class="study-slot-label">${esc(slot.label)}</span>
+      </div>`;
+  }).join('');
+  return `<div class="study-slots-bar" aria-label="بازه‌های زمانی روزانه">${cells}</div>`;
+}
+
 function renderWeekSessionPill(s) {
   const pBadge = s.parity !== 'all' ? ` · ${s.parity === 'even' ? 'زوج' : 'فرد'}` : '';
   const roomStr = s.room ? ` (${esc(s.room)})` : '';
@@ -205,15 +218,48 @@ function renderWeekSessionPill(s) {
     </button>`;
 }
 
-function renderWeekDayCard(d) {
-  const itemsHtml = d.daySessions.map(renderWeekSessionPill).join('');
+function renderWeeklyTimetableHtml(timetable) {
+  const headCells = timetable.slots.map(slot => `
+    <div class="study-tt-th" title="${esc(slot.rangeLabel)}">
+      <span class="study-tt-slot-main">${esc(slot.label)}</span>
+      <span class="study-tt-slot-sub">${esc(slot.rangeLabel)}</span>
+    </div>`).join('');
+
+  const rowsHtml = timetable.days.map(d => {
+    const slotCellsHtml = d.cells.map(cellItems => {
+      if (!cellItems.length) {
+        return '<div class="study-tt-cell is-empty" aria-hidden="true"></div>';
+      }
+      return `<div class="study-tt-cell">${cellItems.map(renderWeekSessionPill).join('')}</div>`;
+    }).join('');
+
+    const extraHtml = d.extraSessions.length
+      ? `<div class="study-tt-extra">
+           <span class="study-tt-extra-label">سایر ساعت‌ها:</span>
+           <div class="study-tt-extra-items">${d.extraSessions.map(renderWeekSessionPill).join('')}</div>
+         </div>`
+      : '';
+
+    return `
+      <div class="study-tt-row${d.isToday ? ' is-today' : ''}">
+        <div class="study-tt-day">
+          <span class="study-tt-day-name">${esc(d.dayName)}</span>
+          ${d.isToday ? '<span class="study-week-today-pill">امروز</span>' : ''}
+        </div>
+        ${slotCellsHtml}
+        ${extraHtml}
+      </div>`;
+  }).join('');
+
   return `
-    <div class="study-week-day${d.isToday ? ' is-today' : ''}">
-      <div class="study-week-day-head">
-        <span class="study-week-day-name">${esc(d.dayName)}</span>
-        ${d.isToday ? '<span class="study-week-today-pill">امروز</span>' : ''}
+    <div class="study-timetable-wrap">
+      <div class="study-timetable" role="grid" aria-label="جدول هفتگی برنامه کلاسی">
+        <div class="study-tt-head" role="row">
+          <div class="study-tt-th study-tt-th-corner">روز / ساعت</div>
+          ${headCells}
+        </div>
+        <div class="study-tt-body">${rowsHtml}</div>
       </div>
-      <div class="study-week-day-items">${itemsHtml}</div>
     </div>`;
 }
 
@@ -223,6 +269,7 @@ function renderSchedule(data, todayKeyStr) {
   const nextHost = $('#studyNextBannerHost');
   const parityBadge = $('#studyWeekParityBadge');
   const parityFilterEl = $('#studyWeekParityFilter');
+  const exportGroup = $('#studyExportGroup');
   const active = activeCoursesOf(data);
   const labels = getStudyRoleLabels(data.role);
   if (sec) sec.hidden = active.length === 0;
@@ -255,49 +302,27 @@ function renderSchedule(data, todayKeyStr) {
     const now = new Date();
     const nowMin = now.getHours() * 60 + now.getMinutes();
     renderNextBanner(active, todayKeyStr, nowMin, labels);
+    if (exportGroup) exportGroup.hidden = todayClasses.length === 0;
+    const slotStripHtml = renderTimeSlotStrip(todayClasses);
     if (!todayClasses.length) {
-      host.innerHTML = `<p class="study-empty-note">${data.role === STUDY_ROLES.SCHOOL ? 'امروز زنگی در برنامهٔ مدرسه ثبت نشده است.' : 'امروز کلاسی در برنامه ثبت نشده است.'}</p>`;
+      host.innerHTML = `${slotStripHtml}<p class="study-empty-note">${data.role === STUDY_ROLES.SCHOOL ? 'امروز زنگی در برنامهٔ مدرسه ثبت نشده است.' : 'امروز کلاسی در برنامه ثبت نشده است.'}</p>`;
       return;
     }
     const rowsHtml = todayClasses.map(item => renderTodayClassRow(item, nowMin)).join('');
-    host.innerHTML = `<ul class="study-class-list">${rowsHtml}</ul>`;
+    host.innerHTML = `${slotStripHtml}<ul class="study-class-list">${rowsHtml}</ul>`;
     return;
   }
 
   if (nextHost) nextHost.innerHTML = '';
 
-  // Weekly Grid (0 = شنبه .. 6 = جمعه) with today highlighted
-  const todayDow = iranianWeekdayFromKey(todayKeyStr);
-  const days = STUDY_WEEKDAYS.map((dayName, dow) => {
-    const daySessions = [];
-    for (const c of active) {
-      for (const s of c.sessions) {
-        if (s.dayOfWeek !== dow) continue;
-        const p = s.parity === 'even' || s.parity === 'odd' ? s.parity : 'all';
-        if (weekParityFilter !== 'all' && p !== 'all' && p !== weekParityFilter) continue;
-        daySessions.push({
-          courseId: c.id,
-          courseName: c.name,
-          colorToken: c.colorToken,
-          timeFrom: s.timeFrom,
-          timeLabel: `${formatClock(s.timeFrom)} تا ${formatClock(s.timeTo)}`,
-          room: s.room,
-          parity: p,
-        });
-      }
-    }
-    daySessions.sort((a, b) => a.timeFrom - b.timeFrom);
-    return { dayName, dow, isToday: dow === todayDow, daySessions };
-  });
-
-  const nonEmptyDays = days.filter(d => d.daySessions.length > 0);
-  if (!nonEmptyDays.length) {
-    host.innerHTML = '<p class="study-empty-note">هنوز ساعت کلاسی برای این نما ثبت نشده است؛ از بخش ویرایش درس اضافه کن.</p>';
+  const timetable = buildWeeklyTimetable(active, todayKeyStr, { parityFilter: weekParityFilter });
+  if (exportGroup) exportGroup.hidden = timetable.totalSessions === 0;
+  if (!timetable.days.length) {
+    host.innerHTML = `${renderTimeSlotStrip([])}<p class="study-empty-note">هنوز ساعت کلاسی برای این نما ثبت نشده است؛ از بخش ویرایش درس اضافه کن.</p>`;
     return;
   }
 
-  const weekHtml = nonEmptyDays.map(renderWeekDayCard).join('');
-  host.innerHTML = `<div class="study-week-grid">${weekHtml}</div>`;
+  host.innerHTML = renderWeeklyTimetableHtml(timetable);
 }
 
 /* ── Courses Grid ── */
@@ -442,7 +467,7 @@ function renderCourseDetailModal() {
       tasksEl.innerHTML = tasks.map(t => `
         <li class="scd-task-row${t.done ? ' is-done' : ''}" data-task-id="${esc(t.id)}">
           <button type="button" class="scd-task-check" aria-label="تغییر وضعیت تکمیل">
-            <span class="scd-check-box" aria-hidden="true">${t.done ? '✓' : ''}</span>
+            <span class="scd-check-box" aria-hidden="true"></span>
             <span class="scd-task-text">${esc(t.text)}</span>
           </button>
         </li>
@@ -630,6 +655,14 @@ function openCourseFormModal(courseId = null, { fromDetail = false } = {}) {
   updateFormExamLabel();
   renderFormSessions();
   refreshSessionConflictWarning();
+  /* A new course opens on its name alone; an existing course with extra
+     details shows them straight away, because that is what is being edited. */
+  const more = $('#scfMore');
+  if (more) {
+    more.open = Boolean(existing && (existing.code || existing.credits || existing.instructor
+      || existing.examDate || existing.examTime || existing.examKind || existing.examScope
+      || existing.sessions.length));
+  }
   overlay.hidden = false;
 }
 
@@ -726,6 +759,40 @@ export function initStudyPage() {
     weekParityFilter = btn.dataset.parity || 'all';
     renderStudyPage();
   });
+
+  const handleExport = async format => {
+    const imgBtn = $('#studyExportImgBtn');
+    const pdfBtn = $('#studyExportPdfBtn');
+    if (imgBtn) imgBtn.disabled = true;
+    if (pdfBtn) pdfBtn.disabled = true;
+    try {
+      /* The canvas/PDF export is only paid for when someone exports: it is the
+         heaviest module the study page has, and most visits never use it. */
+      const { exportSchedule } = await import('./study-export.js');
+      const data = getStudyData();
+      const todayKeyStr = dayKey(new Date());
+      const res = await exportSchedule({
+        format,
+        mode: scheduleMode,
+        data,
+        todayKeyStr,
+        parityFilter: weekParityFilter,
+      });
+      if (res?.ok) {
+        showNotice(format === 'pdf' ? 'فایل PDF برنامه آماده شد.' : 'تصویر برنامه آماده شد.', { timeout: 2600 });
+      } else {
+        showNotice('خروجی گرفتن از برنامه با خطا روبه‌رو شد.', { timeout: 3200 });
+      }
+    } catch (err) {
+      console.error('Schedule export failed:', err);
+      showNotice('خروجی گرفتن از برنامه با خطا روبه‌رو شد.', { timeout: 3200 });
+    } finally {
+      if (imgBtn) imgBtn.disabled = false;
+      if (pdfBtn) pdfBtn.disabled = false;
+    }
+  };
+  $('#studyExportImgBtn')?.addEventListener('click', () => handleExport('png'));
+  $('#studyExportPdfBtn')?.addEventListener('click', () => handleExport('pdf'));
 
   // Exam card / Banner / Weekly pill / Class row / Course card -> Course Detail or Quick Task
   $('#studyExamsList')?.addEventListener('click', e => {
@@ -839,10 +906,12 @@ export function initStudyPage() {
   $('#scfName')?.addEventListener('input', () => {
     const errEl = $('#scfError');
     if (errEl) errEl.hidden = true;
+    $('#scfName')?.removeAttribute('aria-invalid');
   });
   $('#scfExamTime')?.addEventListener('input', () => {
     const errEl = $('#scfExamTimeError');
     if (errEl) errEl.hidden = true;
+    $('#scfExamTime')?.removeAttribute('aria-invalid');
   });
   $('#scfExamTimePresets')?.addEventListener('click', e => {
     const btn = e.target.closest('.scf-preset-chip[data-time]');
@@ -978,10 +1047,12 @@ export function initStudyPage() {
     const errEl = $('#scfError');
     if (!name) {
       if (errEl) { errEl.hidden = false; errEl.textContent = 'نام درس نمی‌تونه خالی باشه.'; }
+      $('#scfName')?.setAttribute('aria-invalid', 'true');
       $('#scfName')?.focus();
       return;
     }
     if (errEl) errEl.hidden = true;
+    $('#scfName')?.removeAttribute('aria-invalid');
 
     const rawExamTime = ($('#scfExamTime')?.value || '').trim();
     const normalizedTime = rawExamTime ? normalizeExamTime(rawExamTime) : null;
@@ -991,10 +1062,12 @@ export function initStudyPage() {
         timeErrEl.hidden = false;
         timeErrEl.textContent = 'فرمت ساعت امتحان نامعتبر است؛ مثلاً ۰۹:۰۰ وارد کنید.';
       }
+      $('#scfExamTime')?.setAttribute('aria-invalid', 'true');
       $('#scfExamTime')?.focus();
       return;
     }
     if (timeErrEl) timeErrEl.hidden = true;
+    $('#scfExamTime')?.removeAttribute('aria-invalid');
 
     const data = getStudyData();
     const existing = editingCourseId ? findCourse(editingCourseId) : null;

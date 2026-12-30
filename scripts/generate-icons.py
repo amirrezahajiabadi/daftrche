@@ -38,7 +38,10 @@ resulting URLs), or directly: ``python scripts/generate-icons.py``.
 
 from __future__ import annotations
 
+import io
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -77,7 +80,8 @@ ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
 ROOT = Path(__file__).resolve().parent.parent
 ICONS = ROOT / "assets" / "icons"
-SOURCE = ICONS / "master-logo.jpg"
+ARCHIVE_ICONS = ROOT / "archive" / "assets" / "icons"
+SOURCE = ARCHIVE_ICONS / "master-logo.jpg"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -325,6 +329,115 @@ def _flatten(image: Image.Image) -> Image.Image:
     )
 
 
+def _index_rgba(image: Image.Image, opaque_colors: int = 220, edge_levels: int = 35) -> bytes:
+    """Encode an RGBA image as an 8-bit indexed PNG (PLTE + tRNS).
+
+    Preserves smooth MEDIANCUT opaque gradients and dedicated semi-transparent
+    anti-aliased edge entries — identical on screen at roughly half the bytes.
+    """
+    arr = np.asarray(image.convert("RGBA"), dtype=np.uint8)
+    h, w = arr.shape[:2]
+    a = arr[..., 3]
+    rgb = arr[..., :3]
+
+    pal_rgb = [(0, 0, 0)]
+    pal_a = [0]
+
+    op_mask = a >= 250
+    op_pixels = rgb[op_mask]
+    n_op = len(op_pixels)
+    if n_op > 0:
+        side = int(np.ceil(np.sqrt(n_op)))
+        pad = np.zeros((side * side, 3), dtype=np.uint8)
+        pad[:n_op] = op_pixels
+        if n_op < side * side:
+            pad[n_op:] = op_pixels[0]
+        k_op = min(opaque_colors, n_op)
+        q_im = Image.fromarray(pad.reshape(side, side, 3), "RGB").quantize(
+            colors=k_op, method=Image.MEDIANCUT, dither=Image.Dither.NONE,
+        )
+        raw_pal = np.array(q_im.getpalette()[:k_op * 3], dtype=np.uint8).reshape(-1, 3)
+        for c in raw_pal:
+            pal_rgb.append((int(c[0]), int(c[1]), int(c[2])))
+            pal_a.append(255)
+    opaque_end = len(pal_rgb)
+
+    edge_mask = (a >= 8) & (a < 250)
+    edge_pts = arr[edge_mask].astype(np.float32)
+    if len(edge_pts) > 0 and edge_levels > 0:
+        k = min(edge_levels, 256 - len(pal_rgb), len(edge_pts))
+        w_pts = edge_pts.copy()
+        w_pts[:, 3] *= 1.5
+        rng = np.random.default_rng(42)
+        centers = w_pts[rng.choice(len(w_pts), size=k, replace=False)].copy()
+        for _ in range(12):
+            dists = ((w_pts[:, None, :] - centers[None, :, :]) ** 2).sum(axis=2)
+            labels = dists.argmin(axis=1)
+            for j in range(k):
+                m = labels == j
+                if m.any():
+                    centers[j] = w_pts[m].mean(axis=0)
+        centers[:, 3] /= 1.5
+        centers = np.clip(np.round(centers), 0, 255).astype(np.uint8)
+        for c in centers:
+            pal_rgb.append((int(c[0]), int(c[1]), int(c[2])))
+            pal_a.append(int(c[3]))
+
+    idx_map = np.zeros((h, w), dtype=np.uint8)
+    if n_op > 0:
+        op_pal = np.array(pal_rgb[1:opaque_end], dtype=np.float32)
+        flat_op = op_pixels.astype(np.float32)
+        out_idx = np.empty(n_op, dtype=np.uint8)
+        for i in range(0, n_op, 16384):
+            chunk = flat_op[i:i + 16384]
+            d = ((chunk[:, None, :] - op_pal[None, :, :]) ** 2).sum(axis=2)
+            out_idx[i:i + 16384] = d.argmin(axis=1).astype(np.uint8) + 1
+        idx_map[op_mask] = out_idx
+
+    if len(edge_pts) > 0 and len(pal_rgb) > opaque_end:
+        e_pal = np.hstack([
+            np.array(pal_rgb[opaque_end:], dtype=np.float32),
+            np.array(pal_a[opaque_end:], dtype=np.float32)[:, None] * 1.5,
+        ])
+        w_e = edge_pts.copy()
+        w_e[:, 3] *= 1.5
+        d = ((w_e[:, None, :] - e_pal[None, :, :]) ** 2).sum(axis=2)
+        idx_map[edge_mask] = d.argmin(axis=1).astype(np.uint8) + opaque_end
+
+    def chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    raw_scan = np.hstack([np.zeros((h, 1), dtype=np.uint8), idx_map]).tobytes()
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0)
+    plte = bytes(v for c in pal_rgb for v in c)
+    trns = bytes(pal_a)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"PLTE", plte) + chunk(b"tRNS", trns) + chunk(b"IDAT", zlib.compress(raw_scan, level=9)) + chunk(b"IEND", b"")
+
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(png)).save(buf, "PNG", optimize=True, compress_level=9)
+    opt = buf.getvalue()
+    return opt if len(opt) < len(png) else png
+
+
+def _pack_png_ico(frames: list[Image.Image], path: Path) -> None:
+    """Write a multi-size ICO whose entries are indexed PNGs (Vista+ / Windows 10/11)."""
+    blobs = [_index_rgba(f) for f in frames]
+    header = struct.pack("<HHH", 0, 1, len(frames))
+    offset = 6 + 16 * len(frames)
+    entries = []
+    for frame, blob in zip(frames, blobs):
+        w, h = frame.size
+        entries.append(struct.pack(
+            "<BBBBHHII",
+            0 if w >= 256 else w,
+            0 if h >= 256 else h,
+            0, 0, 1, 32, len(blob), offset,
+        ))
+        offset += len(blob)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(header + b"".join(entries) + b"".join(blobs))
+
+
 def _with_alpha(image: Image.Image, alpha: np.ndarray, size: int) -> Image.Image:
     rgba = _resize(image.convert("RGB"), size).convert("RGBA")
     a = np.asarray(rgba).copy()
@@ -434,12 +547,15 @@ def generate() -> list[Path]:
 
     def save(image: Image.Image, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        image.save(path, optimize=True, compress_level=9)
+        if image.mode == "RGBA":
+            path.write_bytes(_index_rgba(image))
+        else:
+            image.save(path, optimize=True, compress_level=9)
         written.append(path)
 
     # Desktop/electron master and the transparent squircle master:
     electron = _resize(squircle_cutout, 1024)
-    save(_sharpen(electron, 45), ICONS / "daftarche-electron.png")
+    save(_sharpen(electron, 45), ARCHIVE_ICONS / "daftarche-electron.png")
     save(_resize(squircle_cutout, 512), ICONS / "daftarche-squircle.png")
 
     # Web/PWA "any" icons — transparent squircle cutout:
@@ -459,12 +575,7 @@ def generate() -> list[Path]:
     for size in ICO_SIZES:
         frame = _resize(squircle_cutout, size)
         frames.append(_sharpen(frame, 120) if size <= 48 else frame)
-    base = max(frames, key=lambda f: f.size[0])
-    base.save(
-        ICONS / "daftarche.ico", format="ICO",
-        sizes=[f.size for f in frames],
-        append_images=[f for f in frames if f is not base],
-    )
+    _pack_png_ico(frames, ICONS / "daftarche.ico")
     written.append(ICONS / "daftarche.ico")
 
     # Android launcher set:

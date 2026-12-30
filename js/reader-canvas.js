@@ -107,3 +107,25 @@ export function setupPageCanvas(canvas, viewport, zoom = 1, rawDpr = 1) {
 
   return { safeDpr, effectiveWidth, effectiveHeight };
 }
+
+/**
+ * Copies a rendered canvas into an isolated offscreen backing buffer for instant page-turn cache hits.
+ * Keeps the live DOM canvas independent from buffer eviction.
+ * @param {HTMLCanvasElement|Object} srcCanvas
+ * @param {number} [scale=1]
+ * @returns {{ canvas: HTMLCanvasElement, width: number, height: number, scale: number, complete: boolean }|null}
+ */
+export function snapshotCanvasToBuffer(srcCanvas, scale = 1) {
+  if (!srcCanvas || !srcCanvas.width || !srcCanvas.height || typeof document === 'undefined') return null;
+  try {
+    const copy = document.createElement('canvas');
+    copy.width = srcCanvas.width;
+    copy.height = srcCanvas.height;
+    const ctx = copy.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(srcCanvas, 0, 0);
+    return { canvas: copy, width: copy.width, height: copy.height, scale, complete: true };
+  } catch {
+    return null;
+  }
+}

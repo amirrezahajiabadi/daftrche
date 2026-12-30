@@ -10,7 +10,7 @@
 /* ── Quick Add ── */
 /* Quick Add: convenience action — quiet until focused, never a rival to the Decision Hero */
 .today-add{display:flex;align-items:center;gap:10px;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius-pill);padding-block:6px;padding-inline:18px 6px;box-shadow:none;transition:border-color var(--duration-base),box-shadow var(--duration-base),background var(--duration-slow)}
-.today-add:focus-within{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.today-add:focus-within{border-color:var(--accent);box-shadow:none}
 .today-add .ta-ico{color:var(--accent);opacity:.8;flex-shrink:0;transition:transform var(--duration-base) cubic-bezier(.34,1.56,.64,1),opacity var(--duration-base)}
 .today-add:focus-within .ta-ico{transform:rotate(90deg) scale(1.1);opacity:1}
 .today-add input{flex:1;min-width:0;border:none;outline:none;background:transparent;color:var(--text);font-family:var(--font-ui);font-size:15px;padding:9px 0;font-weight:400}
@@ -79,11 +79,12 @@
 .frog-actions{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:center;align-items:center}
 .frog-start{border:none;background:var(--green);color:var(--color-text-on-success);font-family:var(--font-ui);font-size:13.5px;font-weight:700;padding:9px 22px;border-radius:var(--radius-pill);cursor:pointer;transition:transform var(--duration-fast),box-shadow var(--duration-fast)}
 .frog-start:active{transform:scale(.97)}
-.frog-next{border:1.5px solid var(--border);background:transparent;color:var(--muted);font-family:var(--font-ui);font-size:12.5px;font-weight:500;padding:9px 16px;border-radius:var(--radius-pill);cursor:pointer;transition:all var(--duration-fast)}
+.frog-next{border:1.5px solid var(--border);background:transparent;color:var(--muted);font-family:var(--font-ui);font-size:12.5px;font-weight:500;padding:9px 16px;border-radius:var(--radius-pill);cursor:pointer;transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-fast)}
 .frog-next:hover{color:var(--accent);border-color:var(--accent)}
+.frog-next:active{transform:scale(.97)}
 .frog-toggle{border:none;background:transparent;color:var(--muted);font-family:var(--font-ui);font-size:12px;cursor:pointer;padding:6px 10px;border-radius:var(--radius-pill);transition:color var(--duration-fast)}
 .frog-toggle:hover{color:var(--text)}
-.frog-details{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;padding-top:8px;border-top:1px dashed var(--border);animation:fadeIn var(--duration-fast) ease}
+.frog-details{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;padding-top:8px;animation:fadeIn var(--duration-fast) ease}
 .frog-details[hidden]{display:none}
 .frog-empty .frog-none{color:var(--muted);font-size:13px;line-height:2;font-weight:400;max-width:300px}
 
@@ -93,19 +94,22 @@
 .frog-empty-done .frog-emoji{filter:none}
 .frog-empty-done .frog-empty-title{color:var(--green)}
 html[data-mode="dark"] .frog-empty-done .frog-empty-title{color:var(--color-success)}
-.frog-add{border:1.5px dashed color-mix(in srgb,var(--accent) 45%,transparent);background:transparent;color:var(--accent);font-family:var(--font-ui);font-size:13px;font-weight:600;padding:10px 22px;border-radius:var(--radius-pill);cursor:pointer;transition:all var(--duration-fast);margin-top:4px}
+.frog-add{border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);background:transparent;color:var(--accent);font-family:var(--font-ui);font-size:13px;font-weight:600;padding:10px 22px;border-radius:var(--radius-pill);cursor:pointer;transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-fast);margin-top:4px}
 .frog-add:hover{background:var(--accent-soft);border-style:solid}
+.frog-add:active{transform:scale(.97)}
 
 .today-sec h2{font-family:var(--font-personality);font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;color:var(--muted)}
 .today-sec h2::before{content:'';width:14px;height:4px;border-radius:var(--radius-pill);background:var(--accent-soft);flex-shrink:0}
 
 /* ── Today's task rows (visually quieter than the Decision Hero) ── */
-.today-list{list-style:none;display:flex;flex-direction:column;gap:7px}
+.today-list{position:relative;list-style:none;display:flex;flex-direction:column;gap:0;background:transparent;border:none;border-radius:0;overflow:visible}
 /* contain:layout style keeps a row's own content from reflowing the short
    today list — the list is reconciled in place, so a row must be able to
    change (title, chips, done) without moving its neighbours. */
-.t-row{position:relative;contain:layout style;display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--surface) 82%,transparent);border:1px solid var(--border);border-radius:var(--radius-md);padding:9px 12px;transition:transform var(--duration-fast),box-shadow var(--duration-fast),opacity var(--duration-base);animation:taskIn .45s var(--ease-out) backwards}
-.t-row:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
+.t-row{position:relative;contain:layout style;display:flex;align-items:center;gap:12px;background:transparent;border:none;border-block-end:1px solid var(--color-border);border-radius:0;padding:12px 4px;cursor:pointer;transition:background-color var(--duration-fast),opacity var(--duration-base),transform var(--duration-fast);animation:taskIn .45s var(--ease-out) backwards}
+.t-row:last-child{border-block-end:none}
+.t-row:hover{background:color-mix(in srgb,var(--color-accent) 4%,transparent)}
+.t-row:active{transform:scale(.995)}
 .t-check{width:25px;height:25px;flex-shrink:0;border-radius:var(--radius-xs);border:2px solid var(--muted);background:transparent;cursor:pointer;display:grid;place-items:center;color:transparent;transition:background var(--duration-fast) var(--ease-out),border-color var(--duration-fast),box-shadow var(--duration-base) var(--ease-out),transform var(--duration-fast) var(--ease-out)}
 /* Same expansion #taskList's .check carries: a 44px reach around a 25px box, the
    box itself unchanged. */
@@ -116,8 +120,8 @@ html[data-mode="dark"] .frog-empty-done .frog-empty-title{color:var(--color-succ
 .t-row.done .t-check svg{stroke-dashoffset:0}
 .t-dot{width:8px;height:8px;border-radius:50%;background:var(--pr,var(--color-success));flex-shrink:0;transition:opacity var(--duration-base)}
 .t-row.done .t-dot{opacity:.25}
-.t-title{flex:1;min-width:0;font-family:var(--font-ui);font-size:14px;font-weight:500;line-height:1.6;word-break:break-word;transition:color var(--duration-base)}
-.t-row.done .t-title{color:var(--muted);font-weight:400;text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 70%,transparent)}
+.t-title{flex:1;min-width:0;font-family:var(--font-ui);font-size:14px;font-weight:500;line-height:1.6;word-break:break-word;background-image:linear-gradient(transparent calc(50% - 1px),color-mix(in srgb,var(--muted) 72%,transparent) calc(50% - 1px),color-mix(in srgb,var(--muted) 72%,transparent) calc(50% + 1px),transparent calc(50% + 1px));background-repeat:no-repeat;background-position:right center;background-size:0% 100%;transition:color var(--duration-base),background-size .32s cubic-bezier(.22,1,.36,1)}
+.t-row.done .t-title{color:var(--muted);font-weight:400;background-size:100% 100%}
 .t-due{flex-shrink:0;font-size:11px;font-weight:600;padding:3px 9px;border-radius:var(--radius-pill)}
 .t-due.today{color:var(--color-accent-text);background:var(--accent-soft)}
 .t-due.late{color:var(--color-danger);background:color-mix(in srgb,var(--color-danger) 12%,transparent)}
@@ -128,13 +132,13 @@ html[data-mode="dark"] .frog-empty-done .frog-empty-title{color:var(--color-succ
 .t-row.done .t-due{display:none}
 .t-dur{flex-shrink:0;font-size:11px;font-weight:600;padding:3px 9px;border-radius:var(--radius-pill);color:var(--color-accent-text);background:var(--accent-soft)}
 .t-row.removing{transition:opacity var(--duration-move) cubic-bezier(.2,0,0,1),transform var(--duration-move) cubic-bezier(.2,0,0,1),height var(--duration-move) cubic-bezier(.2,0,0,1),padding var(--duration-move) cubic-bezier(.2,0,0,1),margin var(--duration-move) cubic-bezier(.2,0,0,1),border-color var(--duration-fast)!important;opacity:0!important;transform:scale(.94) translateY(-4px)!important;height:0!important;min-height:0!important;padding-block:0!important;margin-block:0!important;border-color:transparent!important;pointer-events:none!important;overflow:hidden!important}
-.t-del{position:relative;border:none;background:transparent;color:var(--muted);width:28px;height:28px;border-radius:var(--radius-xs);cursor:pointer;display:grid;place-items:center;flex-shrink:0;opacity:0;transform:scale(.8);transition:all var(--duration-fast)}
+.t-del{position:relative;border:none;background:transparent;color:var(--muted);width:28px;height:28px;border-radius:var(--radius-xs);cursor:pointer;display:grid;place-items:center;flex-shrink:0;opacity:0;transform:scale(.8);transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-fast)}
 .t-del::after{content:'';position:absolute;inset:-8px;border-radius:var(--radius-sm)}
 .t-row:hover .t-del,.t-del:focus-visible{opacity:1;transform:none}
 .t-del:hover{color:var(--danger);background:color-mix(in srgb,var(--color-danger) 12%,transparent);transform:scale(1.12)!important}
 .t-del:active{transform:scale(.88)!important}
 @media (hover:none){.t-del{opacity:.55;transform:none}}
-.t-empty{list-style:none;text-align:center;padding:20px 12px;color:var(--muted);font-size:13px;line-height:1.9;font-weight:400;background:color-mix(in srgb,var(--surface) 55%,transparent);border:1.5px dashed var(--border);border-radius:var(--radius-lg)}
+.t-empty{list-style:none;text-align:center;padding:24px 16px;color:var(--muted);font-size:13px;line-height:1.9;font-weight:400;background:transparent;border:none;border-radius:0}
 /* Navigation to the full list stays quieter than the Decision Hero CTA */
 .today-all{display:flex;margin:12px auto 0;align-items:center;gap:6px;border:none;background:transparent;color:var(--accent-text);font-family:var(--font-ui);font-size:12.5px;font-weight:600;padding:8px 14px;border-radius:var(--radius-pill);cursor:pointer;transition:transform var(--duration-fast)}
 .today-all:hover{text-decoration:underline}
@@ -147,6 +151,7 @@ html[data-mode="dark"] .frog-empty-done .frog-empty-title{color:var(--color-succ
 .rec-alts ul{list-style:none;display:flex;flex-direction:column;gap:5px;margin:0;padding:0}
 .rec-alt{width:100%;text-align:start;border:1px solid var(--border);background:color-mix(in srgb,var(--surface) 60%,transparent);color:var(--text);font-family:var(--font-ui);font-size:12.5px;font-weight:500;padding:7px var(--space-3);border-radius:var(--radius-sm);cursor:pointer;transition:border-color var(--duration-fast),color var(--duration-fast),transform var(--duration-fast)}
 .rec-alt:hover{border-color:var(--accent);color:var(--accent)}
+.rec-alt:active{transform:scale(.98)}
 .rec-alt::before{content:'•';margin-inline-end:6px;color:var(--muted)}
 
 /* ── Daily progress ── */
@@ -186,7 +191,9 @@ html[data-mode="dark"] .frog-empty-done .frog-empty-title{color:var(--color-succ
 /* ── Reading goal on the Today page ── */
 #todayReading[hidden],.today-dice[hidden]{display:none}
 .today-reading{list-style:none;display:flex;flex-direction:column;gap:8px}
-.tr-row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px;box-shadow:var(--shadow-1)}
+.tr-row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px;box-shadow:var(--shadow-1);cursor:pointer;transition:transform var(--duration-fast),border-color var(--duration-fast)}
+.tr-row:hover{border-color:var(--accent)}
+.tr-row:active{transform:scale(.99)}
 .tr-ico{width:32px;height:32px;border-radius:var(--radius-sm);background:var(--accent-soft);color:var(--accent-text);display:grid;place-items:center;flex-shrink:0}
 .tr-ico .ico{width:17px;height:17px}
 .tr-row.met .tr-ico{background:color-mix(in srgb,var(--green) 16%,var(--surface));color:var(--green)}
@@ -196,5 +203,22 @@ html[data-mode="dark"] .frog-empty-done .frog-empty-title{color:var(--color-succ
 .tr-track{display:block;height:5px;border-radius:var(--radius-pill);background:var(--color-border);overflow:hidden}
 .tr-track b{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width var(--duration-slow) var(--ease-out)}
 .tr-row.met .tr-track b{background:var(--green)}
-.tr-go{border:none;background:var(--accent);color:var(--color-text-on-accent);font-family:var(--font-ui);font-size:12px;font-weight:600;padding:8px 14px;min-height:36px;border-radius:var(--radius-pill);cursor:pointer;flex-shrink:0}
-.today-dice{height:30px;min-width:0;padding:0 10px}
+.tr-go{border:none;background:var(--accent);color:var(--color-text-on-accent);font-family:var(--font-ui);font-size:12px;font-weight:600;padding:8px 14px;min-height:44px;border-radius:var(--radius-pill);cursor:pointer;flex-shrink:0;transition:transform var(--duration-fast)}
+.tr-go:active{transform:scale(.96)}
+.today-dice{min-height:44px;min-width:44px;padding:0 12px;transition:transform var(--duration-fast)}
+.today-dice:active{transform:scale(.96)}
+
+/* ── Idea 4: Completion Stamp («مُهر پایان روز») ── */
+.today-stamp{display:inline-flex;align-items:center;justify-content:center;padding:2px 10px;border:2px solid var(--color-success);border-radius:8px;color:var(--color-success);font-family:var(--font-personality);font-size:11.5px;font-weight:800;line-height:1.5;transform:rotate(-6deg);animation:stampPress .36s cubic-bezier(.22,1,.36,1) both}
+.today-stamp[hidden]{display:none}
+@keyframes stampPress{
+  0%{opacity:0;transform:scale(1.45) rotate(-14deg)}
+  65%{opacity:1;transform:scale(.95) rotate(-5deg)}
+  100%{opacity:1;transform:scale(1) rotate(-6deg)}
+}
+@media (prefers-reduced-motion:reduce){
+  .t-title{transition:color var(--duration-base)}
+  .today-stamp{animation:none}
+}
+html[data-motion="reduced"] .t-title{transition:color var(--duration-base)}
+html[data-motion="reduced"] .today-stamp{animation:none}

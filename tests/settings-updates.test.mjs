@@ -124,4 +124,26 @@ test('applyAppUpdate recovers from stuck service workers by unregistering and cl
   assert.match(SETTINGS_JS, /daftarche-static-/, 'applyAppUpdate fallback should clear daftarche-static-* caches only');
 });
 
+test('settings general panel polish: tokens, switch rows, birthday CTA, and focus navigation', () => {
+  const baseCss = read('css/base.css');
+  assert.doesNotMatch(baseCss, /rgba\(228,88,79/, 'settings danger buttons must use color-mix(--color-danger) instead of raw rgba');
+  assert.ok(HTML.includes('id="profPomoGoBtn"'), 'General panel offers quick jump to focus settings');
+  assert.ok(HTML.includes('settings-danger-card'), 'Destructive wipe card has semantic danger card class');
+  assert.ok(HTML.includes('settings-switch-row'), 'Switch rows carry clickable row affordance');
+  assert.match(CSS, /\.diag-actions\{[^}]*gap:10px/);
+  assert.match(CSS, /#bdDate\.empty::before\{content:'ثبت تاریخ تولد'/);
+  assert.match(CSS, /\.bd-countdown-badge\.is-today:focus-visible/);
+});
+
+test('settings updates panel polish: primary hover contrast, error tone, GPU progress, and build indicator', () => {
+  assert.match(CSS, /\.settings-btn-primary:hover\{[^}]*background:var\(--color-accent-strong\)/);
+  assert.match(CSS, /\.settings-btn-primary:hover\{[^}]*color:var\(--color-text-on-accent\)/);
+  assert.match(CSS, /\.update-status-badge\.error\{[^}]*--color-danger/);
+  assert.match(CSS, /@keyframes update-progress-pulse\{[^}]*transform:/);
+  assert.doesNotMatch(CSS, /@keyframes update-progress-pulse\{[^}]*margin-inline-start/);
+  assert.ok(HTML.includes('id="profBuild"'), 'Updates panel displays build pill alongside release version');
+  assert.ok(HTML.includes('id="checkUpdateProgress" role="progressbar"'), 'Update progress indicator has role="progressbar"');
+  assert.doesNotMatch(SETTINGS_JS, /✨/, 'settings.js must not inject raw sparkle emoji in status copy');
+});
+
 

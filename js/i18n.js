@@ -46,22 +46,22 @@ export const TRANSLATIONS = {
     today: {
       title: 'امروز',
       subtitle: 'لیست کارهای امروز و حال و هوا',
-      greeting: 'سلام {name} 👋',
-      greetingAnonymous: 'سلام 👋',
-      emptySummary: 'برنامه‌ات برای امروز خالیه؛ هر کاری خواستی اضافه کن ✨',
+      greeting: 'سلام {name}',
+      greetingAnonymous: 'سلام',
+      emptySummary: 'برنامه‌ات برای امروز خالیه؛ هر کاری خواستی اضافه کن',
       pendingCasual: '{n} کار برای امروز',
       pendingImportant: '{n} کار مهم',
       completed: '{n} انجام شده',
       recommendationTitle: 'الان چی کار کنیم؟',
       frogHero: 'قورباغهٔ روز',
       skipRecommendation: 'یه کار دیگه…',
-      allDone: 'همه کارهای امروز انجام شد! عالی پیش رفتی 🎉',
+      allDone: 'همه کارهای امروز انجام شد! عالی پیش رفتی',
       noTasksYet: 'هیچ کاری برای امروز نداری. با زدن دکمهٔ + کار تازه اضافه کن.',
       quickAddPlaceholder: 'کاری که می‌خوای انجام بدی رو بنویس…',
       progressTitle: 'پیشرفت امروز',
       progressDone: '{pct}% کارهای امروز انجام شده',
       weekChartTitle: 'هفته من',
-      streakHot: '{n} روز پیاپی 🔥',
+      streakHot: '{n} روز پیاپی',
       streakNormal: '{n} روز پیاپی',
       streakZero: 'شروع پیوستگی',
       moodTitle: 'حال و هوای امروز',
@@ -206,7 +206,7 @@ export const TRANSLATIONS = {
       emptySub: 'یک PDF اضافه کن تا مطالعه‌ات رو از همین‌جا ادامه بدی.',
       addPdf: 'افزودن PDF',
       backToShelf: '→ قفسه',
-      goalChip: '🎯 هدف',
+      goalChip: 'هدف',
       pageProgress: 'صفحه {current} از {total}',
       markAsRead: 'خواندم',
       markUnread: 'نخوانده',
@@ -214,18 +214,18 @@ export const TRANSLATIONS = {
       undoTitle: 'لغو آخرین علامت',
       addNoteTitle: 'افزودن یادداشت صفحه',
       notesBadgeTitle: 'یادداشت‌ها و هایلایت‌ها',
-      statBooks: '📚 کتاب‌ها',
-      statPages: '📄 صفحه‌ها',
+      statBooks: 'کتاب‌ها',
+      statPages: 'صفحه‌ها',
       statTime: '⏱ مطالعه',
-      statNotes: '📝 نکات',
+      statNotes: 'نکات',
       addBook: 'افزودن کتاب',
       searchAria: 'جستجوی کتاب',
       sortAria: 'مرتب‌سازی کتاب‌ها',
       filterAria: 'فیلتر وضعیت کتاب',
       currentlyReading: 'در حال مطالعه',
       continueReading: 'ادامه مطالعه ←',
-      startReading: '📖 شروع',
-      continueReadingBtn: '📖 ادامه',
+      startReading: 'شروع',
+      continueReadingBtn: 'ادامه',
       completedBadge: 'مطالعهٔ کامل‌شده',
       goalTitle: 'هدف مطالعه',
       goalSubtitle: 'می‌خوای با خوندن این کتاب به چی برسی؟',
@@ -410,8 +410,6 @@ export const TRANSLATIONS = {
       gold: 'طلایی',
       ocean: 'اقیانوس',
       plum: 'بادمجان',
-      're7-baker': 'عمارت بیکر (RE7)',
-      'gtasa-grove': 'سن آندریاس — گروو استریت',
     },
     birthday: {
       dialogTitle: 'تاریخ تولدت',
@@ -448,7 +446,7 @@ export const TRANSLATIONS = {
       step3Title: 'همدم و پیشنهاد هوشمند',
       step3Text: 'هر وقت ندونی الان چه کاری اولویت داره، همدمت از بین لیست بهت کار متناسب رو پیشنهاد می‌ده.',
       step4Title: 'حالا دفترچه مال خودته!',
-      step4Text: 'هر وقت خواستی این راهنما رو دوباره مرور کنی، از همین دکمه توی تنظیمات در دسترسه. موفق باشی! ✨',
+      step4Text: 'هر وقت خواستی این راهنما رو دوباره مرور کنی، از همین دکمه توی تنظیمات در دسترسه. موفق باشی!',
     },
     changelog: {
       title: 'دفترچه به‌روز شد',
@@ -458,7 +456,7 @@ export const TRANSLATIONS = {
     },
     shortcuts: {
       addTask: 'افزودن کار جدید',
-      search: 'جستجو بین کارها',
+      search: 'جستجوی سراسری',
       nextRow: 'انتخاب ردیف بعدی',
       prevRow: 'انتخاب ردیف قبلی',
       moveRow: 'جابه‌جایی ردیف',
@@ -497,22 +495,22 @@ export const TRANSLATIONS = {
     today: {
       title: 'Today',
       subtitle: "Today's tasks and reflection",
-      greeting: 'Hello, {name} 👋',
-      greetingAnonymous: 'Hello 👋',
-      emptySummary: 'Your schedule for today is clear; add any task you like ✨',
+      greeting: 'Hello, {name}',
+      greetingAnonymous: 'Hello',
+      emptySummary: 'Your schedule for today is clear; add any task you like',
       pendingCasual: '{n} task for today | {n} tasks for today',
       pendingImportant: '{n} priority task | {n} priority tasks',
       completed: '{n} completed',
       recommendationTitle: 'What should we do now?',
       frogHero: 'Frog of the Day',
       skipRecommendation: 'Something else…',
-      allDone: 'All tasks completed for today! Outstanding job 🎉',
+      allDone: 'All tasks completed for today! Outstanding job',
       noTasksYet: 'No tasks scheduled for today. Press + to add a fresh task.',
       quickAddPlaceholder: 'What would you like to accomplish today?…',
       progressTitle: "Today's Progress",
       progressDone: "{pct}% of today's tasks completed",
       weekChartTitle: 'My Week',
-      streakHot: '{n}-day streak 🔥',
+      streakHot: '{n}-day streak',
       streakNormal: '{n}-day streak',
       streakZero: 'Start your streak',
       moodTitle: "Today's Mood",
@@ -657,7 +655,7 @@ export const TRANSLATIONS = {
       emptySub: 'Add a PDF to continue reading right here.',
       addPdf: 'Add PDF',
       backToShelf: '← Shelf',
-      goalChip: '🎯 Goal',
+      goalChip: 'Goal',
       pageProgress: 'Page {current} of {total}',
       markAsRead: 'Mark as read',
       markUnread: 'Mark unread',
@@ -665,18 +663,18 @@ export const TRANSLATIONS = {
       undoTitle: 'Undo last stroke',
       addNoteTitle: 'Add page note',
       notesBadgeTitle: 'Notes & Highlights',
-      statBooks: '📚 Books',
-      statPages: '📄 Pages',
+      statBooks: 'Books',
+      statPages: 'Pages',
       statTime: '⏱ Reading',
-      statNotes: '📝 Notes',
+      statNotes: 'Notes',
       addBook: 'Add Book',
       searchAria: 'Search books',
       sortAria: 'Sort books',
       filterAria: 'Filter books',
       currentlyReading: 'Currently Reading',
       continueReading: 'Continue Reading →',
-      startReading: '📖 Start',
-      continueReadingBtn: '📖 Continue',
+      startReading: 'Start',
+      continueReadingBtn: 'Continue',
       completedBadge: 'Completed Reading',
       goalTitle: 'Reading Goal',
       goalSubtitle: 'What do you want to achieve with this book?',
@@ -861,8 +859,6 @@ export const TRANSLATIONS = {
       gold: 'Gold',
       ocean: 'Ocean',
       plum: 'Plum',
-      're7-baker': 'Baker Estate (RE7)',
-      'gtasa-grove': 'San Andreas — Grove St.',
     },
     birthday: {
       dialogTitle: 'Your Birthday',
@@ -899,7 +895,7 @@ export const TRANSLATIONS = {
       step3Title: 'Companion & Smart Suggestions',
       step3Text: 'Whenever you are unsure what to tackle next, your companion suggests the right task from your list.',
       step4Title: 'Daftarche is all yours!',
-      step4Text: 'Whenever you’d like to revisit this walkthrough, you can open it anytime from Settings. Best of luck! ✨',
+      step4Text: 'Whenever you’d like to revisit this walkthrough, you can open it anytime from Settings. Best of luck!',
     },
     changelog: {
       title: 'Daftarche has been updated',
@@ -909,7 +905,7 @@ export const TRANSLATIONS = {
     },
     shortcuts: {
       addTask: 'Add new task',
-      search: 'Search tasks',
+      search: 'Search everything',
       nextRow: 'Select next row',
       prevRow: 'Select previous row',
       moveRow: 'Move the row',
@@ -1176,12 +1172,15 @@ export function applyI18nToDOM(root = (typeof document !== 'undefined' ? documen
     h1.textContent = text + ' ';
     if (svg) h1.appendChild(svg);
   };
-  updateH1Text('#page-tasks header h1', isEn ? 'Tasks' : 'دفتَرچه');
+  updateH1Text('#page-tasks header h1', t('nav.tasks'));
+  const soundSummary = root.querySelector('#soundDisclosure summary');
+  if (soundSummary) soundSummary.textContent = isEn ? 'Sound and music' : 'صدا و موسیقی';
+  const statsSummary = root.querySelector('#shelfStatsDisclosure summary');
+  if (statsSummary) statsSummary.textContent = isEn ? 'Reading statistics' : 'آمار مطالعه';
   updateH1Text('#page-calendar header h1', t('calendar.title'));
   updateH1Text('#page-focus header h1', t('focus.title'));
   updateH1Text('#page-library header h1', t('library.title'));
   updateH1Text('#page-stats header h1', t('stats.title'));
-  updateH1Text('#page-achv header h1', isEn ? 'Badges' : 'نشان‌ها');
   updateH1Text('#page-profile header h1', t('profile.title'));
   updateH1Text('#page-settings header h1', t('settings.title'));
 
@@ -1194,7 +1193,6 @@ export function applyI18nToDOM(root = (typeof document !== 'undefined' ? documen
   setSub('#page-library header .subtitle', t('library.subtitle'));
   setSub('#page-stats header .subtitle', t('stats.subtitle'));
   setSub('#statsSub', t('stats.subtitle'));
-  setSub('#page-achv header .subtitle', isEn ? 'Milestones and rewards you unlocked' : 'دستاوردهایی که جمع کردی');
   setSub('#page-profile header .subtitle', t('profile.subtitle'));
   setSub('#page-settings header .subtitle', t('settings.subtitle'));
 
@@ -1244,7 +1242,7 @@ export function applyI18nToDOM(root = (typeof document !== 'undefined' ? documen
   }
 
   // Theme swatches
-  root.querySelectorAll('#themeSwatches .swatch, #funWorldSwatches .swatch').forEach(swatch => {
+  root.querySelectorAll('#themeSwatches .swatch').forEach(swatch => {
     const key = swatch.dataset.key;
     const nameEl = swatch.querySelector('.swatch-name');
     if (nameEl && key) {
@@ -1428,8 +1426,6 @@ export function applyI18nToDOM(root = (typeof document !== 'undefined' ? documen
     if (sHint) sHint.textContent = isEn ? 'Insights from the past 7 days, month, quarter, and year — with a shareable card.' : 'نگاهی به هفت روز، ماه، سه‌ماهه، شش‌ماهه و یک‌سال گذشته — با کارت قابل اشتراک‌گذاری.';
   }
 
-  const openAchvBtn = root.querySelector('#openAchvBtn');
-  if (openAchvBtn) openAchvBtn.textContent = isEn ? 'All Badges' : 'همهٔ نشان‌ها';
 
   const setEntry = root.querySelector('#openSettingsBtn');
   if (setEntry) {

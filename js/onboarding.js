@@ -33,6 +33,7 @@ import { $, esc } from './utils.js';
 import { LIB_ICONS } from './constants.js';
 import { loadGoal, saveGoal, GOALS } from './store.js';
 import { parseQuickAdd, renderQuickAddPreview, stripQuickAddToken } from './quickadd.js';
+import { markFieldError, clearFieldError } from './formui.js';
 import { addTask } from './tasks.js';
 import { dayKey } from './utils.js';
 import { haptic } from './motion.js';
@@ -48,7 +49,7 @@ const GOAL_CARDS = {
 
 export { EXAMPLES, examplesFor, PANES };
 
-let overlay, titleEl, subEl, stepsEl, goalsEl, form, input, preview, suggest, skipBtn, goBtn, finishCb = null, wired = false;
+let overlay, titleEl, subEl, stepsEl, goalsEl, form, input, errorEl, preview, suggest, skipBtn, goBtn, finishCb = null, wired = false;
 let swapTimer = null;
 
 const reduceMotion = () => typeof matchMedia === 'function'
@@ -132,6 +133,7 @@ function wire() {
   overlay = $('#onboardOverlay');
   titleEl = $('#obTitle'); subEl = $('#obSub'); stepsEl = $('#obSteps');
   goalsEl = $('#obGoals'); form = $('#obTaskForm'); input = $('#obTaskInput');
+  errorEl = $('#obTaskError');
   preview = $('#obPreview'); suggest = $('#obSuggest'); skipBtn = $('#obSkip');
   goBtn = $('#obGo');
 
@@ -151,6 +153,7 @@ function wire() {
   }));
 
   input.addEventListener('input', () => {
+    clearFieldError(input, errorEl);
     const parsed = parseQuickAdd(input.value);
     renderQuickAddPreview(preview, parsed, key => {
       const token = parsed.tokens?.[key];
@@ -164,8 +167,11 @@ function wire() {
     if (!raw) {
       form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
       setTimeout(() => form.classList.remove('shake'), 380);
+      markFieldError(input, errorEl);
+      input.focus();
       return;
     }
+    clearFieldError(input, errorEl);
     const parsed = parseQuickAdd(raw);
     const span = (parsed.timeFrom !== null && parsed.timeTo !== null) ? { from: parsed.timeFrom, to: parsed.timeTo } : null;
     addTask(parsed.text || raw, 'mid', parsed.cat || 'misc', parsed.dueDate || dayKey(new Date()), parsed.durationMin, span);

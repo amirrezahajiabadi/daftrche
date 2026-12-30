@@ -217,6 +217,30 @@ export function swatchRow(host, items, { group, onPick, isLocked = null }) {
 
   if (!host.dataset.built) {
     host.dataset.built = '1';
+    host.classList?.add('swatch-row');
+
+    // Group items visually and mark any odd trailing swatch per mode as full-width
+    // so mixed visible/hidden mode subsets never leave orphan grid holes.
+    const sections = [];
+    for (const it of items) {
+      if (it.groupTitle || !sections.length) {
+        sections.push({ header: it.groupTitle ? it : null, items: [] });
+      }
+      sections[sections.length - 1].items.push(it);
+    }
+    const wideKeys = new Set();
+    for (const sec of sections) {
+      const byMode = new Map();
+      for (const it of sec.items) {
+        const m = it.mode || '_all';
+        if (!byMode.has(m)) byMode.set(m, []);
+        byMode.get(m).push(it);
+      }
+      for (const arr of byMode.values()) {
+        if (arr.length % 2 === 1) wideKeys.add(arr[arr.length - 1].key);
+      }
+    }
+
     let html = '';
     for (const it of items) {
       if (it.groupTitle) {
@@ -224,7 +248,8 @@ export function swatchRow(host, items, { group, onPick, isLocked = null }) {
           + (it.groupSub ? `<small class="swatch-group-sub">${esc(it.groupSub)}</small>` : '')
           + `</div>`;
       }
-      html += `<button type="button" class="swatch" role="radio" data-group="${esc(group)}"`
+      const wideCls = wideKeys.has(it.key) ? ' swatch-wide' : '';
+      html += `<button type="button" class="swatch${wideCls}" role="radio" data-group="${esc(group)}"`
         + ` data-key="${esc(it.key)}" data-mode="${esc(it.mode)}" data-palette="${esc(it.palette)}"`
         + ` aria-checked="false" tabindex="-1">`
         + `<i class="swatch-preview" aria-hidden="true"><i></i><i></i><i></i></i>`

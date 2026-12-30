@@ -254,7 +254,7 @@ function paint() {
     subHost.innerHTML = subs.map(s => `
       <div class="te-sub-row${s.done ? ' done' : ''}" data-sub-id="${esc(s.id)}">
         <button type="button" class="te-sub-toggle" aria-pressed="${s.done}">
-          <span class="subtask-box" aria-hidden="true">${s.done ? '✓' : ''}</span>
+          <span class="subtask-box" aria-hidden="true"></span>
           <span>${esc(s.text)}</span>
         </button>
         <button type="button" class="te-sub-del" aria-label="حذف زیرکار" title="حذف">×</button>
@@ -305,6 +305,12 @@ export function openTaskEditor(task, onSave, opener = null) {
   $('#teError').hidden = true;
   const timeErr = $('#teTimeError');
   if (timeErr) timeErr.hidden = true;
+  /* The optional half opens by itself only when the task already uses it. */
+  const more = $('#teMore');
+  if (more) {
+    more.open = Boolean(draft.timeFrom != null || draft.repeat || draft.courseId
+      || (draft.subtasks && draft.subtasks.length));
+  }
   paint();
   ov.hidden = false;
 }
@@ -361,7 +367,10 @@ export function initTaskEditor() {
     e.target.setAttribute('aria-invalid', String(v === null));
     radio($('#teDur'), durOptions(), undefined, nv => { draft.durationMin = nv; $('#teDurCustom').value = ''; paint(); });
   });
-  $('#teTitle').addEventListener('input', () => { $('#teError').hidden = true; });
+  $('#teTitle').addEventListener('input', () => {
+    $('#teError').hidden = true;
+    $('#teTitle').removeAttribute('aria-invalid');
+  });
   $('#teCourse')?.addEventListener('change', e => {
     if (draft) draft.courseId = e.target.value || null;
   });
@@ -404,7 +413,13 @@ export function initTaskEditor() {
   f.addEventListener('submit', e => {
     e.preventDefault();
     const text = $('#teTitle').value.trim();
-    if (!text) { $('#teError').hidden = false; $('#teTitle').focus(); return; }
+    if (!text) {
+      $('#teError').hidden = false;
+      $('#teTitle').setAttribute('aria-invalid', 'true');
+      $('#teTitle').focus();
+      return;
+    }
+    $('#teTitle').removeAttribute('aria-invalid');
     const raw = $('#teDurCustom').value;
     if (raw !== '' && parseDurationMin(raw) === null) { $('#teDurCustom').focus(); return; }
 

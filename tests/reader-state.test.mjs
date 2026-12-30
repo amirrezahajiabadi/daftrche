@@ -15,6 +15,7 @@ import {
   clampPage,
   clampZoom,
   nextZoom,
+  calcFitScale,
   calculateSafeScale,
   calcReadingProgress,
   calcGoalProgress,
@@ -24,6 +25,7 @@ import {
   normalizeStroke,
   formatNotesMarkdown,
 } from '../js/reader-state.js';
+import { TOOL_REGISTRY } from '../js/reader-toolbar.js';
 
 test('clampPage: clamps correctly across edge cases', () => {
   assert.equal(clampPage(1, 10), 1);
@@ -55,6 +57,23 @@ test('clampZoom & nextZoom: zooms and clamps deterministically', () => {
   // Boundary clamping
   assert.equal(nextZoom(2.8, 'in', 1.2, 0.5, 3.0), 3.0, 'Caps at max 3.0');
   assert.equal(nextZoom(0.55, 'out', 1.2, 0.5, 3.0), 0.5, 'Floors at min 0.5');
+});
+
+test('calcFitScale: fits width cleanly on wide desktop and full page in page mode', () => {
+  const pageMode = calcFitScale({
+    availW: 1600, availH: 800, baseWidth: 600, baseHeight: 800, fitMode: 'page', zoom: 1,
+  });
+  assert.equal(pageMode, 1.0, 'page mode constrains by height on desktop');
+
+  const widthModeDesktop = calcFitScale({
+    availW: 1600, availH: 800, baseWidth: 600, baseHeight: 800, fitMode: 'width', zoom: 1, maxWidthDesktop: 880,
+  });
+  assert.ok(Math.abs(widthModeDesktop - (880 / 600)) < 1e-6, 'width mode fills readable 880px column instead of 550px');
+
+  const widthModeNarrow = calcFitScale({
+    availW: 400, availH: 700, baseWidth: 600, baseHeight: 800, fitMode: 'width', zoom: 1.5, maxWidthDesktop: 880,
+  });
+  assert.ok(Math.abs(widthModeNarrow - ((400 / 600) * 1.5)) < 1e-6, 'width mode respects narrow viewport and zoom');
 });
 
 test('calculateSafeScale: respects DPR limits and max pixel budgets on low-end hardware', () => {
@@ -260,4 +279,20 @@ test('formatNotesMarkdown: generates valid GitHub-flavored Markdown', () => {
   assert.ok(md.includes('- صفحه 1: [نشان قلمی - ink-blue] — نکته مهم'));
   assert.ok(md.includes('- صفحه 2: «جمله برگزیده از کتاب» — ایده پردازی'));
   assert.ok(md.includes('- صفحه 5: «بخش بدون یادداشت»'));
+});
+
+test('TOOL_REGISTRY: every toolbar command has unique id, Persian label, valid group, and non-conflicting shortcuts', () => {
+  const ids = new Set();
+  const keys = new Set();
+  for (const t of TOOL_REGISTRY) {
+    assert.ok(t.id && !ids.has(t.id), `duplicate tool id: ${t.id}`);
+    ids.add(t.id);
+    assert.ok(typeof t.label === 'string' && t.label.trim().length > 0, `missing label for ${t.id}`);
+    assert.ok(['nav', 'draw', 'zoom'].includes(t.group), `invalid group for ${t.id}`);
+    assert.ok(typeof t.action === 'string' && t.action.length > 0, `missing action for ${t.id}`);
+    if (t.shortcut) {
+      assert.ok(!keys.has(t.shortcut), `conflicting shortcut ${t.shortcut}`);
+      keys.add(t.shortcut);
+    }
+  }
 });

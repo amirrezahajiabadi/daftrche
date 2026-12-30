@@ -54,6 +54,16 @@ export async function buildZip(entries) {
   return new Blob([...parts, ...central, end], { type: 'application/zip' });
 }
 
+const MAX_ZIP_ENTRIES = 1000;
+const MAX_ZIP_NAME_BYTES = 512;
+const isSafeZipEntryName = name =>
+  Boolean(name) &&
+  !name.startsWith('/') &&
+  !name.includes('\\') &&
+  !name.includes('\0') &&
+  !name.includes(':') &&
+  !name.split('/').some(seg => seg === '..');
+
 /* A zip (as a Blob/File) → [{ name, blob }]. Only stored entries are read; anything
    else — a compressed entry, zip64, a damaged directory — throws, and the caller
    says «این فایل پک دفترچه نیست». */
@@ -67,7 +77,7 @@ export async function readZip(file) {
   if (end < 0) throw new Error('not a zip');
   const dv = new DataView(tail.buffer, tail.byteOffset + end, 22);
   const count = dv.getUint16(10, true), cdSize = dv.getUint32(12, true), cdOff = dv.getUint32(16, true);
-  if (cdOff === 0xffffffff || cdOff + cdSize > file.size) throw new Error('unsupported zip');
+  if (count > MAX_ZIP_ENTRIES || cdOff === 0xffffffff || cdOff + cdSize > file.size) throw new Error('unsupported zip');
   const cd = new Uint8Array(await file.slice(cdOff, cdOff + cdSize).arrayBuffer());
   const cdv = new DataView(cd.buffer);
   const out = [];
@@ -77,13 +87,16 @@ export async function readZip(file) {
     const method = cdv.getUint16(p + 10, true), size = cdv.getUint32(p + 24, true), csize = cdv.getUint32(p + 20, true);
     const nameLen = cdv.getUint16(p + 28, true), extraLen = cdv.getUint16(p + 30, true), commentLen = cdv.getUint16(p + 32, true);
     const localOff = cdv.getUint32(p + 42, true);
+    if (nameLen > MAX_ZIP_NAME_BYTES || p + 46 + nameLen > cd.length) throw new Error('bad entry name');
     const name = new TextDecoder().decode(cd.subarray(p + 46, p + 46 + nameLen));
     p += 46 + nameLen + extraLen + commentLen;
+    if (!isSafeZipEntryName(name)) throw new Error('unsafe entry path');
     if (method !== 0 || size !== csize || size === 0xffffffff) throw new Error('unsupported entry');
+    if (localOff + 30 > file.size) throw new Error('bad entry offset');
     const lh = new DataView(await file.slice(localOff, localOff + 30).arrayBuffer());
     if (lh.getUint32(0, true) !== SIG_LOCAL) throw new Error('bad entry');
     const start = localOff + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
-    if (start + size > file.size) throw new Error('truncated');
+    if (start < localOff + 30 || start + size > file.size) throw new Error('truncated');
     out.push({ name, blob: file.slice(start, start + size) });
   }
   return out;

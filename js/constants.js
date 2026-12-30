@@ -30,6 +30,7 @@ export const STORAGE_KEYS = {
   themeAuto: 'daftarche-theme-auto',
   motion: 'daftarche-motion',
   textSize: 'daftarche-text-size',
+  font: 'daftarche-font',
   firstSeen: 'daftarche-first-seen',
   weekGoal: 'daftarche-week-goal',
   backupAt: 'daftarche-backup-at',
@@ -37,11 +38,8 @@ export const STORAGE_KEYS = {
   goal: 'daftarche-goal',
   journal: 'daftarche-journal',
   study: 'daftarche-study',
-  re7Tapes: 'daftarche-re7-tapes',
-  re7SfxMuted: 'daftarche-re7-sfx-muted',
-  re7Music: 'daftarche-re7-music',
-  gtasaSfxMuted: 'daftarche-gtasa-sfx-muted',
-  gtasaSaves: 'daftarche-gtasa-saves',
+  readerFit: 'daftarche-reader-fit',
+  readerHintSeen: 'daftarche-reader-hint-seen',
 };
 
 /* ═══ Themes ═══
@@ -65,12 +63,20 @@ export const STORAGE_KEYS = {
    and into the card panel, so they must match the blocks in css/base.css in name
    and in order. */
 export const THEMES = [
-  { key: 'daftarche',  label: 'دفترچه',   mode: 'light', palette: 'daftarche',  family: 'tile'  },
+  /* Six base themes in the commercial picker: three daylight faces and three
+     night ones, one of each family (clean, tile/glass). The other base faces
+     were folded into their nearest kept neighbour (product-scope-v4, phase 2);
+     their keys stay below with `hidden: true` so old data still resolves. */
+  { key: 'daftarche',  label: 'مهتاب',   mode: 'light', palette: 'daftarche',  family: 'clean'  },
   { key: 'kashi',      label: 'فیروزه',   mode: 'light', palette: 'kashi',      family: 'tile'  },
-  { key: 'cobalt',     label: 'کبالت',    mode: 'light', palette: 'cobalt',     family: 'clean' },
+  /* Folded daylight faces (phase 2): both were clean-paper cousins of
+     «مهتاب», so an old stored choice falls back to it before the first paint.
+     The row order is kept as it was so the boot script's key list still matches. */
+  { key: 'cobalt',     label: 'شکوفه',    mode: 'light', palette: 'cobalt',     family: 'clean', hidden: true },
   { key: 'aurora',     label: 'آرورا',    mode: 'light', palette: 'aurora',     family: 'glass' },
-  { key: 'lajvard',    label: 'لاجورد',   mode: 'dark',  palette: 'lajvard',    family: 'tile'  },
-  { key: 'graphite',   label: 'گرافیت',   mode: 'dark',  palette: 'graphite',   family: 'clean' },
+  { key: 'sangi',      label: 'سنگی',     mode: 'light', palette: 'sangi',      family: 'clean', hidden: true },
+  { key: 'lajvard',    label: 'نیمه‌شب',   mode: 'dark',  palette: 'lajvard',    family: 'clean'  },
+  { key: 'graphite',   label: 'جنگل شب',   mode: 'dark',  palette: 'graphite',   family: 'clean'  },
   { key: 'nightglass', label: 'شب‌شیشه',  mode: 'dark',  palette: 'nightglass', family: 'glass' },
   /* The eleven worlds: each is earned (js/achievements.js REWARDS) and each brings
      a small feature of its own to Today (js/worlds.js). */
@@ -84,9 +90,6 @@ export const THEMES = [
   { key: 'kimiyagar',   label: 'کیمیاگر',   mode: 'dark',  palette: 'kimiyagar',   family: 'world' },
   { key: 'rasadkhane',  label: 'رصدخانه',   mode: 'dark',  palette: 'rasadkhane',  family: 'world' },
   { key: 'simorgh',     label: 'سیمرغ',    mode: 'dark',  palette: 'simorgh',     family: 'world' },
-  /* Cinematic & Gaming Fun Worlds (`family: 'fun'`): always unlocked, separated from badge-gated worlds */
-  { key: 're7-baker',   label: 'عمارت بیکر (RE7)', mode: 'dark', palette: 'rebaker', family: 'fun' },
-  { key: 'gtasa-grove', label: 'سن آندریاس — گروو استریت', mode: 'dark', palette: 'gtasa', family: 'fun', hidden: true },
   /* The birthday theme is not a theme the reader picks: it is worn for the one
      day and taken off again. It stays in this table because it is still a key —
      css/base.css has an html[data-theme="tavalod"] block for it and the birthday
@@ -118,7 +121,11 @@ export const DEFAULT_THEME = 'daftarche';
    to be a destination of its own and keeps working as an alias of this one
    (js/app.js), so an old link still lands on the week. */
 export const PRIMARY_PAGES = ['today', 'tasks', 'focus', 'library'];
-export const MORE_PAGES = ['calendar', 'study', 'journal', 'stats', 'achv', 'profile', 'settings'];
+/* Secondary destinations, in the order the «more» sheet and the rail show them.
+   Badges are no longer a destination or a page of their own: they are a section
+   of Profile (js/achievementsview.js), so no detail page is left to name. */
+export const MORE_PAGES = ['calendar', 'study', 'journal', 'stats', 'profile', 'settings'];
+export const DETAIL_PAGES = [];
 /* The dark end of the table, and the first of the two halves the one-tap switch
    in the header walks between. */
 export const NIGHT_THEME = 'lajvard';
@@ -225,11 +232,11 @@ export const CATS = [
 ];
 
 export const MOODS = [
-  { label: 'حالوم خرابه مشتی', sub: 'ناراحت نباش، یه روز خوب میاد!', color: '#e4584f' },
-  { label: 'هعی',               sub: '',                                color: '#f07850' },
-  { label: 'بد نیستم',          sub: '',                                color: '#eab13c' },
-  { label: 'خوبم',              sub: '',                                color: '#a8c66c' },
-  { label: 'میزان میزان',       sub: 'همیشه میزان باشی گل!',           color: '#7fb069' },
+  { label: 'خسته و کم‌حوصله', sub: 'روزهای سنگین هم می‌گذرن؛ همین که ادامه می‌دی کافیه.', color: '#e4584f' },
+  { label: 'کم‌انرژی',        sub: '',                                                  color: '#f07850' },
+  { label: 'معمولی',           sub: '',                                                  color: '#eab13c' },
+  { label: 'خوب',              sub: '',                                                  color: '#a8c66c' },
+  { label: 'سرحال و پرانرژی',  sub: 'روزت پر از انگیزه و آرامش باشه!',                  color: '#7fb069' },
 ];
 
 export const FACES = [
@@ -249,4 +256,5 @@ export const ICONS = {
   trash: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M10 11v6M14 11v6"/></svg>`,
   bell:  `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg>`,
   cake:  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-8a2 2 0 00-2-2H6a2 2 0 00-2 2v8"/><path d="M4 16s2-1 4-1 4 1 4 1 2-1 4-1 4 1 4 1"/><path d="M2 21h20"/><path d="M12 7v4"/><path d="M12 3a1.5 1.5 0 011 2.5L12 7l-1-1.5A1.5 1.5 0 0112 3z" fill="currentColor"/></svg>`,
+  themeRing: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-arc="light" d="M12 3.2A8.8 8.8 0 0 1 19.6 14.5"/><path data-arc="warm" d="M18 18.2A8.8 8.8 0 0 1 6 18.2"/><path data-arc="dark" d="M4.4 14.5A8.8 8.8 0 0 1 12 3.2"/></svg>`,
 };

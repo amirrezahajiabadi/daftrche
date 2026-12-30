@@ -29,6 +29,7 @@ import { loadBirthday, loadName } from './store.js';
 import { normalizeBirthday, effectiveBirthdayDay } from './birthday.js';
 import { ICONS } from './constants.js';
 import { mountSelectMenu } from './pickmenu.js';
+import { getDayCacheVersion } from './daycache.js';
 
 const todayJ = () => dateToJalali(new Date());
 const sameDay = (a, b) => !!a && !!b && a.jy === b.jy && a.jm === b.jm && a.jd === b.jd;
@@ -76,15 +77,15 @@ function buildShell() {
     }
     bar.innerHTML = `
       <div class="pcal-head">
-        <button class="pcal-nav" type="button" data-move="1" aria-label="ماه بعد" title="ماه بعد">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg>
+        <button class="pcal-nav" type="button" data-move="-1" aria-label="ماه قبل" title="ماه قبل">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
         </button>
         <span class="pcal-title">
           <span class="pcal-range" id="calRange"></span>
           <select class="pcal-year" id="calYear" aria-label="سال">${years.join('')}</select>
         </span>
-        <button class="pcal-nav" type="button" data-move="-1" aria-label="ماه قبل" title="ماه قبل">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6l6 6-6 6"/></svg>
+        <button class="pcal-nav" type="button" data-move="1" aria-label="ماه بعد" title="ماه بعد">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
         </button>
       </div>
       <p class="pcal-sub" id="calSub"></p>`;
@@ -239,6 +240,15 @@ function renderBar() {
       Object.assign(document.createElement('span'), { textContent: spanLabel(from, to, 'islamic') }),
     );
   }
+
+  const todayBtn = $('#calTodayBtn');
+  if (todayBtn) {
+    const t = todayJ();
+    const isHere = sameDay(sel, t) && view.jy === t.jy && view.jm === t.jm;
+    todayBtn.disabled = isHere;
+    todayBtn.classList.toggle('is-here', isHere);
+    todayBtn.textContent = isHere ? 'امروز انتخاب شده' : 'برو به امروز';
+  }
 }
 
 /* ═══ The grid ═══ */
@@ -359,6 +369,7 @@ function syncPlan() {
 function renderMonthList() {
   const list = $('#calList');
   const title = $('#calMonthTitle');
+  const count = $('#calMonthCount');
   const note = $('#calNote');
   if (!list) return;
 
@@ -384,6 +395,11 @@ function renderMonthList() {
     });
   }
 
+  if (count) {
+    count.hidden = !rows.length;
+    count.textContent = rows.length ? `${faNum(rows.length)} مناسبت` : '';
+  }
+
   if (!rows.length) {
     const li = document.createElement('li');
     li.className = 'pcal-list-empty';
@@ -396,9 +412,11 @@ function renderMonthList() {
       const li = document.createElement('li');
       const b = document.createElement('button');
       b.type = 'button';
+      const isSelected = Boolean(sel && view && sel.jy === view.jy && sel.jm === view.jm && sel.jd === row.jd);
       b.className = 'pcal-list-row'
         + (row.holiday ? ' is-holiday' : '')
-        + (row.isBirthday ? ' is-birthday' : '');
+        + (row.isBirthday ? ' is-birthday' : '')
+        + (isSelected ? ' is-sel' : '');
       b.dataset.jy = String(view.jy);
       b.dataset.jm = String(view.jm);
       b.dataset.jd = String(row.jd);
@@ -459,16 +477,17 @@ function paint(force = false) {
   if (!view || !sel) resetToToday();
   const activeTasks = (Array.isArray(state.tasks) ? state.tasks : []).filter(t => t && !t.deletedAt);
   const sig = [
-    view?.jy, view?.jm, sel?.jy, sel?.jm, sel?.jd,
+    gridMetaSig(),
+    getDayCacheVersion(),
     activeTasks.length,
-    activeTasks.filter(t => t.done).length,
-    activeTasks.filter(t => t.dueDate).map(t => `${t.id}:${t.dueDate}`).join(',')
+    activeTasks.map(t => `${t.id}:${t.done ? 1 : 0}:${t.doneAt || ''}:${t.dueDate || ''}:${t.p || 'mid'}:${t.cat || 'misc'}:${t.durationMin || ''}:${t.timeFrom ?? ''}:${t.timeTo ?? ''}:${t.text || ''}`).join(',')
   ].join('|');
 
   if (!force && sig === lastPaintSig && $('#calGrid')?.children?.length > 0) {
     return;
   }
   lastPaintSig = sig;
+  lastGridMetaSig = gridMetaSig();
 
   renderBar();
   renderGrid();
@@ -488,18 +507,42 @@ export function renderCalendar(force = false) {
    with today selected, whichever month the page was left on. */
 export function openToday() {
   resetToToday();
-  paint();
+  paint(true);
 }
+
+export function openCalendarDate(date) {
+  sel = dateToJalali(date);
+  view = { jy: sel.jy, jm: sel.jm };
+  paint(true);
+}
+
+let lastGridMetaSig = '';
+const gridMetaSig = () => {
+  const t = todayJ();
+  const b = normalizeBirthday(loadBirthday());
+  return [
+    t.jy, t.jm, t.jd,
+    view?.jy, view?.jm, sel?.jy, sel?.jm, sel?.jd,
+    b ? `${b.y ?? ''}-${b.m}-${b.d}` : '',
+    loadName()?.trim() || '',
+  ].join('|');
+};
 
 export function initCalendar() {
   buildShell();
-  /* Every save in the app arrives here: the month's plan bars follow the same
-     data the panel does, and birthday/task changes update the grid and occasions. */
+  /* Every save in the app arrives here: keep plan bars live in place without
+     destroying keyboard focus or cell animations unless calendar metadata changed. */
   subscribe(() => {
     if (!document.getElementById('page-calendar')?.classList.contains('active')) return;
-    syncPlan();
-    renderGrid();
-    renderMonthList();
+    if (!view || !sel) resetToToday();
+    const metaSig = gridMetaSig();
+    if (metaSig !== lastGridMetaSig) {
+      lastGridMetaSig = metaSig;
+      renderGrid();
+      renderMonthList();
+    } else {
+      syncPlan();
+    }
   });
   /* Painted only when this page is the one on screen (a direct #calendar link,
      or a return to it); otherwise the first visit renders it. */

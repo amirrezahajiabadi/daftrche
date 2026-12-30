@@ -124,7 +124,7 @@ test('pwa.js includes the staged progressive easing curve and safety fallbacks',
   // Check reassurance Persian copy is present in pwa.js
   assert.ok(pwaSrc.includes('در حال صحافی برگهٔ تازه...'), 'Reassurance title during binding must be present');
   assert.ok(pwaSrc.includes('کارها و یادداشت\u200cهات کاملاً امنه'), 'Data security reassurance subtitle must be present');
-  assert.ok(pwaSrc.includes('همه‌چیز آماده است ✨'), 'Celebration title must be present');
+  assert.ok(pwaSrc.includes('همه‌چیز آماده است'), 'Celebration title must be present');
 
   // Check safety timeout constant
   assert.match(pwaSrc, /SAFETY_TIMEOUT\s*=\s*3500/, '3500ms safety timeout must be defined');

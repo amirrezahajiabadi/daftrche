@@ -79,9 +79,12 @@ function setup({ missing = '', versionSource = version, pdfFetch = null, importF
 test('shell lists all boot files, including the update module, under a subpath', async () => {
   const sw = setup();
   for (const path of sw.shell) assert.ok(existsSync(new URL('../' + path, import.meta.url)), 'Missing ' + path);
+  const DORMANT_MODULES = new Set(['js/i18n.js']);
   for (const directory of ['js', 'css']) {
     for (const file of readdirSync(new URL('../' + directory + '/', import.meta.url))) {
-      assert.ok(sw.shell.includes(directory + '/' + file), 'Uncached ' + file);
+      const rel = directory + '/' + file;
+      if (DORMANT_MODULES.has(rel)) continue;
+      assert.ok(sw.shell.includes(rel), 'Uncached ' + file);
     }
   }
   await sw.dispatch('install');
@@ -114,8 +117,8 @@ test('a missing version script cannot create an unknown build', () => {
 
 test('activation takes control without waiting for the PDF network and preserves cached reader files', async () => {
   const sw = setup({ pdfFetch: () => new Promise(() => {}) });
-  const pdf = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.min.mjs';
-  const cmap = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/cmaps/test.bcmap';
+  const pdf = base + 'assets/vendor/pdfjs/build/pdf.min.mjs';
+  const cmap = base + 'assets/vendor/pdfjs/cmaps/test.bcmap';
   const previous = await sw.caches.open('daftarche-runtime-previous');
   await previous.put(pdf, new Response('cached module'));
   await previous.put(cmap, new Response('cached cmap'));
@@ -139,13 +142,15 @@ test('activation messages keep skipWaiting alive for the message event', async (
   assert.equal(sw.skips, 1);
 });
 
-test('PDF warming is separate, uses cached files and tolerates a failed CDN', async () => {
+test('PDF warming skips external CDN, uses cached local shell files, and tolerates offline failure', async () => {
   const sw = setup({ pdfFetch: async () => { throw new Error('offline'); } });
   await sw.dispatch('install');
   await sw.dispatch('activate');
+  const beforeWarm = sw.requests.length;
   await sw.dispatch('message', { data: 'WARM_PDF_CACHE' });
   assert.equal(sw.claims, 1);
-  assert.equal(sw.requests.filter(request => request.url.startsWith('https://cdn.jsdelivr.net/')).length, 2);
+  assert.equal(sw.requests.filter(request => request.url.startsWith('https://cdn.jsdelivr.net/')).length, 0);
+  assert.equal(sw.requests.length, beforeWarm, 'already-cached SHELL pdf.js files must not be re-fetched');
   assert.ok(sw.stored.has(sw.staticName));
 });
 

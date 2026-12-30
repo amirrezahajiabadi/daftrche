@@ -1210,6 +1210,7 @@ const localDayKey = () => {
 
 export function watchDayChange() {
   const tick = () => {
+    if (typeof document !== 'undefined' && document.hidden) return;
     const day = localDayKey();
     if (day === lastDay) return;
     lastDay = day;
@@ -1227,7 +1228,10 @@ export function watchDayChange() {
 
 export function initBirthday() {
   renderBirthdayRow();
-  subscribe(renderBirthdayRow);
+  subscribe(() => {
+    if (typeof document !== 'undefined' && !document.getElementById('page-settings')?.classList.contains('active')) return;
+    renderBirthdayRow();
+  });
   /* The reader changing theme is the one event that can take the birthday
      colours off mid-day; the day face follows the theme that actually landed. */
   window.addEventListener('theme-applied', syncBirthdayDay);

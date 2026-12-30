@@ -39,7 +39,8 @@ from PIL import Image, ImageEnhance
 
 ROOT = Path(__file__).resolve().parent.parent
 CHAR_DIR = ROOT / "assets" / "characters" / "qorqori"
-SOURCE = CHAR_DIR / "qorqori-master.png"
+ARCHIVE_CHAR_DIR = ROOT / "archive" / "assets" / "characters" / "qorqori"
+SOURCE = ARCHIVE_CHAR_DIR / "qorqori-master.png"
 OUTPUT = CHAR_DIR / "qorqori.png"
 
 WORK = 1024

@@ -1,0 +1,52 @@
+/* ═══ Today, phase 1: decision dashboard ═══
+   Today answers three questions in order: what should I do next, how do I add
+   something quickly, and how is the day going? The hero keeps the first word,
+   the quick-add sits directly beneath it, and progress and journal stay quiet. */
+
+#page-today .today-summary{display:inline-flex;align-items:center;gap:7px;margin-block-start:8px;padding:3px 10px;border-radius:999px;background:var(--color-surface);border:1px solid var(--color-border);color:var(--color-text-secondary);font-size:12px;font-weight:600;line-height:1.7}
+#page-today .today-summary::before{content:"";inline-size:6px;block-size:6px;border-radius:50%;background:var(--color-accent);flex:none}
+
+/* Hero: the one spot of accent weight on the page */
+#todayFrog .frog-hero{background:color-mix(in srgb,var(--color-accent-soft) 44%,var(--color-surface));border-color:color-mix(in srgb,var(--color-accent) 26%,var(--color-border));isolation:isolate}
+#todayFrog .frog-kicker{background:var(--color-surface);border:1px solid color-mix(in srgb,var(--color-accent) 24%,var(--color-border));color:var(--color-accent-text)}
+#todayFrog .frog-name{font-size:clamp(1.3rem,2.4vw,1.6rem);line-height:1.55}
+#todayFrog .frog-actions{margin-block-start:2px}
+.day-work .frog-start{min-inline-size:132px;box-shadow:none}
+.day-work .frog-toggle{min-block-size:44px;padding-inline:12px}
+
+/* Quick add directly under the decision */
+.day-work .today-add{box-shadow:none}
+.day-work .today-add:focus-within{border-color:var(--color-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 14%,transparent)}
+.today-go-label{display:none}
+@media (min-width:650px){
+  .day-work .today-go{inline-size:auto;block-size:44px;min-inline-size:102px;padding-inline:16px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+  .today-go-label{display:inline;font-family:var(--font-ui);font-size:13px;font-weight:700;line-height:1}
+}
+
+/* Task section: numbered heading and a clear count */
+#page-today .today-sec .sec-head{align-items:center}
+.today-count{display:inline-flex;align-items:center;justify-content:center;min-inline-size:26px;min-block-size:22px;padding-inline:8px;border-radius:999px;background:var(--color-accent-soft);color:var(--color-accent-text);font-family:var(--font-ui);font-size:11px;font-weight:700;line-height:1}
+.today-count[hidden]{display:none}
+.today-all{margin-block-start:10px;border-radius:14px;font-weight:600}
+.today-list .t-row{padding-block:11px}
+
+/* Progress + journal: secondary cards, aligned with the task card corners */
+.day-margin>.day-progress,.day-margin>#todayJournalSec{border-radius:20px}
+.day-progress .sec-head h2,.journal-sec .tj-title{font-weight:700}
+.day-margin .wd-trigger{border-radius:12px}
+
+@media (max-width:649px){
+  #page-today .app>header{padding-block-end:6px}
+  #page-today .today-summary{font-size:11.5px;max-inline-size:100%}
+  #todayFrog .frog-hero{padding-block:18px 16px;gap:12px}
+  #todayFrog .frog-name{font-size:1.22rem}
+  .day-work .frog-actions{inline-size:100%}
+  .day-work .frog-start{flex:1 1 auto}
+  .day-work .frog-actions .frog-toggle{flex:0 1 auto}
+  #page-today .today-sec .sec-head{margin-block-end:6px}
+}
+
+@media (max-width:360px){
+  #page-today .today-summary{font-size:11px;padding-inline:8px}
+  #todayFrog .frog-name{font-size:1.12rem}
+}

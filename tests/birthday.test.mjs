@@ -582,9 +582,10 @@ test('the name card is paper with a line to write on, not a form on a card', () 
   assert.match(input, /background:transparent/, 'the paper shows through where the box used to be');
   /* 48px, because taking the box away must not take the target with it. */
   assert.match(input, /min-height:48px/);
-  /* Quiet underline: line color stays default border-strong; no colored halo or outline */
+  /* Quiet underline for the pointer: line color stays default border-strong.
+     The keyboard still gets a real focus ring (phase 2 accessibility). */
   assert.match(ruleOf(CSS, '#nameCard input:focus'), /border-bottom-color:var\(--color-border-strong\)/);
-  assert.match(ruleOf(CSS, '#nameCard input:focus-visible'), /outline:none/);
+  assert.match(ruleOf(CSS, '#nameCard input:focus-visible'), /outline:2px solid var\(--color-focus\)/);
   /* And the button ink: a literal #fff is unreadable in the palettes whose accent
      is light, and this is the first thing anybody reads. */
   assert.match(ruleOf(CSS, '#nameCard .go'), /color:var\(--color-text-on-accent\)/);
@@ -649,7 +650,7 @@ test('no component may keep a private copy of the recipe', () => {
      exactly that — css/today.css spelled out the hero's own gradient, identical to
      the calendar's down to the 22px pitch — so the hero read as themed glass next
      to a taped sheet of paper. Zero private copies is the rule; one is the recipe. */
-  for (const f of ['components2.css', 'overlays.css', 'settings.css', 'tasks.css', 'today.css']) {
+  for (const f of ['components2.css', 'overlays.css', 'settings.css', 'tasks.css', 'today.css', 'shell-v4.css']) {
     const css = readFileSync(new URL('../css/' + f, import.meta.url), 'utf8');
     /* Comments are stripped first, by chopping at each opening marker rather
        than by matching one: prose about a gradient is not a second copy of one,
@@ -659,13 +660,14 @@ test('no component may keep a private copy of the recipe', () => {
     assert.equal(n, 0,
       `css/${f} spells out a ruled gradient of its own; the sheet recipe in css/base.css is the only one allowed to`);
   }
-  /* And the hero is on the shared recipe rather than merely free of its own: a
-     component can drop its gradient and still end up a bare rounded box. */
+  /* The empty-state hero stays on the shared paper recipe; the active
+     suggestion became the compact v4 action strip so today's list stays above
+     the fold (Sub-phase 1B). */
   const TODAY = readFileSync(new URL('../js/today.js', import.meta.url), 'utf8');
   assert.match(TODAY, /class="frog-hero sheet-paper frog-empty/,
     'the empty-state hero must be paper too — it is the same card');
-  assert.match(TODAY, /class="frog-hero sheet-paper"/,
-    'and so must the hero with a task on it');
+  assert.match(TODAY, /class="frog-hero sheet-paper frog-strip-paper"/,
+    'the active suggestion should render as the hybrid ruled-paper frog card');
 });
 
 test('the greeting card stops clipping, which is what was hiding its tape', () => {

@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "دسترسی پنجرهٔ اصلی به هستهٔ Tauri",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

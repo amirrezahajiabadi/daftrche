@@ -169,7 +169,7 @@ function loadMixerState() {
 }
 
 let mixerState = loadMixerState();
-let mixerEnabled = readString('daftarche-ambsound', '1') !== '0';
+let mixerEnabled = readString('daftarche-ambsound', '0') === '1';
 const channelHandles = new Map();
 
 function saveMixerState() {
@@ -418,6 +418,27 @@ export async function addUserTrack(t) {
 export async function removeUserTrack(id) {
   const d = await db();
   return new Promise(res => { const tx = d.transaction('tracks', 'readwrite'); tx.objectStore('tracks').delete(id); tx.oncomplete = res; });
+}
+
+/* Full backup (js/fullbackup.js): every uploaded track with its file, and the
+   way back. Returns the number of tracks written; one already on the device is
+   never replaced. */
+export async function listUserTracks() {
+  const list = await loadUserTracks();
+  return (Array.isArray(list) ? list : [])
+    .filter(t => t && t.id && t.blob)
+    .map(t => ({ id: t.id, name: t.name || t.id, blob: t.blob }));
+}
+export async function restoreUserTracks(tracks) {
+  const have = new Set((await loadUserTracks()).map(t => t && t.id));
+  let restored = 0;
+  for (const t of Array.isArray(tracks) ? tracks : []) {
+    if (!t || !t.id || !t.blob || have.has(t.id)) continue;
+    await addUserTrack({ id: t.id, name: t.name || t.id, blob: t.blob });
+    have.add(t.id);
+    restored++;
+  }
+  return restored;
 }
 
 export function clearUserAudioData() {

@@ -53,7 +53,7 @@ test('i18n: t() basic translation, interpolation, and pluralization', () => {
   assert.equal(t('nav.library'), 'Library');
 
   // Interpolation
-  assert.equal(t('today.greeting', { name: 'Siavash' }), 'Hello, Siavash 👋');
+  assert.equal(t('today.greeting', { name: 'Siavash' }), 'Hello, Siavash');
 
   // Pluralization
   assert.equal(t('today.pendingCasual', { n: 1 }), '1 task for today');
@@ -65,7 +65,7 @@ test('i18n: t() basic translation, interpolation, and pluralization', () => {
   // Switch back to fa
   setLang('fa');
   assert.equal(t('nav.today'), 'امروز');
-  assert.equal(t('today.greeting', { name: 'سیاوش' }), 'سلام سیاوش 👋');
+  assert.equal(t('today.greeting', { name: 'سیاوش' }), 'سلام سیاوش');
   assert.equal(t('today.pendingCasual', { n: 2 }), '۲ کار برای امروز');
 });
 

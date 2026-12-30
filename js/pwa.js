@@ -10,7 +10,8 @@ const REDUCED_DURATION = 400;
 
 export function initPWA() {
   const isNative = typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
-  if (isNative) {
+  const isDesktop = typeof window !== 'undefined' && typeof window.__TAURI__?.core?.invoke === 'function';
+  if (isNative || isDesktop) {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => {
         regs.forEach(r => r.unregister());
@@ -167,7 +168,7 @@ export function initPWA() {
       percentEl.textContent = '۱۰۰٪';
       percentEl.setAttribute?.('aria-valuenow', '100');
     }
-    if (message) message.textContent = 'همه‌چیز آماده است ✨';
+    if (message) message.textContent = 'همه‌چیز آماده است';
     setTimeout(() => {
       triggerReload();
     }, CELEBRATION_BEAT);

@@ -219,3 +219,12 @@ test('the companion is cached for offline, and no stale sprite reference is left
     assert.doesNotMatch(readText(path), /qorqori\.svg/, `${path} still points at the removed sprite`);
   }
 });
+
+test('v4 uses Qorqori as the single mascot with removed secondary characters absent', () => {
+  const html = readText('index.html');
+  const sw = readText('sw.js');
+  const profile = readText('js/profile.js');
+  assert.doesNotMatch(html, /id="avatarOverlay"|fekrbaz|jingool|khabalo|rizolo/);
+  assert.doesNotMatch(sw, /fekrbaz|jingool|khabalo|rizolo/);
+  assert.doesNotMatch(profile, /fekrbaz|jingool|khabalo|rizolo|openCharPicker/);
+});

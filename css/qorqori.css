@@ -37,23 +37,18 @@
    going back to the picker never depends on hitting a small label. Geometry is
    the same paper row it was before; only the affordances are new. */
 .char-card{margin-top:0}
-.char-identity{width:100%;display:flex;align-items:center;gap:14px;padding:8px 10px;border:1.5px solid transparent;border-radius:var(--radius-md);background:transparent;font-family:var(--font-ui);color:var(--text);text-align:start;cursor:pointer;transition:background var(--duration-fast),border-color var(--duration-fast),transform var(--duration-fast)}
-.char-identity:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
-.char-identity:active{transform:scale(.99)}
+.char-identity{width:100%;display:flex;align-items:center;gap:14px;padding:10px 12px;border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg);font-family:var(--font-ui);color:var(--text);text-align:start}
 .char-thumb{width:58px;height:58px;flex-shrink:0;border-radius:var(--radius-lg);background:transparent;display:grid;place-items:center;padding:3px}
-.char-thumb .qorqori{width:52px;height:52px}
+.char-thumb svg,.char-thumb .qorqori{width:52px;height:52px;display:block}
 .char-id-text{min-width:0;flex:1}
 .char-id-text b{display:block;font-family:var(--font-personality);font-size:17px;font-weight:700}
 .char-id-text span{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:2px}
-.char-quote{font-size:11.5px;color:var(--color-accent-text);font-style:italic;margin-top:3px;display:block}
-.char-change{margin-inline-start:auto;flex-shrink:0;border:1.5px solid var(--border);color:var(--accent);font-size:11.5px;font-weight:600;line-height:1.5;padding:5px 13px;border-radius:var(--radius-pill);transition:background var(--duration-fast),border-color var(--duration-fast),color var(--duration-fast)}
-@media (hover:hover){
-  .char-identity:hover{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
-  .char-identity:hover .char-change{background:var(--accent);border-color:var(--accent);color:var(--color-text-on-accent)}
-}
+.char-quote{font-size:11.5px;color:var(--color-accent-text);font-weight:500;line-height:1.75;opacity:.92;margin-top:4px;display:block;background:transparent;border:0;padding:0;font-family:inherit;text-align:start;cursor:pointer}
+.char-quote:hover{opacity:1}
+.char-quote:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;border-radius:4px}
 
 @media (max-width:480px){
   .frog-emoji .qorqori{width:90px;height:90px}
   .char-thumb{width:52px;height:52px;border-radius:var(--radius-md)}
-  .char-thumb .qorqori{width:46px;height:46px}
+  .char-thumb svg,.char-thumb .qorqori{width:46px;height:46px}
 }

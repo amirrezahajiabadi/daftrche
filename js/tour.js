@@ -24,6 +24,7 @@ import { notify } from './bus.js';
 import { qorqoriMarkup } from './qorqori.js';
 import { haptic } from './motion.js';
 import { LIB_ICONS } from './constants.js';
+import { ensureCss } from './lazyload.js';
 
 /* ═══ The stations ═══
    `sel` is what the spotlight cuts its hole around; `wrap` lifts the hole to
@@ -53,7 +54,7 @@ export const STEPS = [
     text: 'یه کار انتخاب کن، تایمر رو بزن و فقط همون رو انجام بده. آمارش خودکار ثبت می‌شه.',
   },
   {
-    page: 'settings', sel: '#profTour', mood: 'celebrating',
+    page: 'settings', sel: '.settings-tabs', mood: 'celebrating',
     title: 'همه‌چیز مال خودته',
     text: 'تم، حرکت‌ها، پشتیبان‌گیری و همین راهنما توی تنظیمات هستن. هر وقت خواستی برگرد.',
   },
@@ -587,17 +588,20 @@ export function offerTour() {
 export function startTour() {
   if (active) return;
   active = true;
-  steps = stepsFor(loadGoal());
-  ticked = false;
-  ensureRoot();
-  cardObserver?.observe(card);
-  document.fonts?.ready.then(() => { if (active && mobileViewport()) scheduleReposition(); });
-  document.addEventListener('keydown', onKey);
-  window.addEventListener('resize', scheduleReposition, { passive: true });
-  window.visualViewport?.addEventListener('resize', scheduleReposition, { passive: true });
-  window.visualViewport?.addEventListener('scroll', scheduleReposition, { passive: true });
-  /* Capture: the page itself scrolls on window — a bubble listener on document
-     never hears it. */
-  document.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
-  show(0);
+  ensureCss('css/tour.css').then(() => {
+    if (!active) return;
+    steps = stepsFor(loadGoal());
+    ticked = false;
+    ensureRoot();
+    cardObserver?.observe(card);
+    document.fonts?.ready.then(() => { if (active && mobileViewport()) scheduleReposition(); });
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', scheduleReposition, { passive: true });
+    window.visualViewport?.addEventListener('resize', scheduleReposition, { passive: true });
+    window.visualViewport?.addEventListener('scroll', scheduleReposition, { passive: true });
+    /* Capture: the page itself scrolls on window — a bubble listener on document
+       never hears it. */
+    document.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
+    show(0);
+  });
 }

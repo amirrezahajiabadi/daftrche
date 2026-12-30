@@ -1,0 +1,3076 @@
+/* ═══ Daftarche v4 Shell & Today Redesign ═══
+   Combines three references into one calm Persian RTL workspace:
+     · Notion   — quiet elevation planes, focused reading canvas, progressive disclosure
+     · Todoist  — crisp task-row density, priority-tinted circular checkboxes, instant action
+     · hdshy.com — high-contrast inverted active pills, 3-arc theme ring, live status
+                   micro-strip, dashed notebook dividers, drag-to-dismiss bottom sheet
+
+   Loaded last so it cleanly reshapes the shell without breaking legacy tests.
+   All colors come strictly from --color-* / --surface-* semantic tokens. */
+
+/* ── 0. Shared icon base (prevents black triangle SVGs before library.css lazy-loads) ── */
+.ico{
+  width:1.05em;
+  height:1.05em;
+  flex-shrink:0;
+  vertical-align:-.17em;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+
+/* ── 1. Calm canvas: remove competing doodles behind headers ── */
+.doodle{display:none!important}
+html[data-theme="kashi"]{
+  --surface-canvas:color-mix(in srgb,var(--color-warning) 5%,var(--color-bg));
+  --surface-sidebar:color-mix(in srgb,var(--color-warning) 10%,var(--color-bg));
+}
+html[data-theme="kashi"] body,
+html[data-theme="daftarche"] body,
+html[data-theme="lajvard"] body,
+html[data-theme="graphite"] body{
+  background-color:var(--surface-canvas);
+}
+
+/* Header profile fallback icon */
+.header-avatar svg{
+  width:20px;
+  height:20px;
+  display:block;
+}
+.header-avatar{
+  display:grid;
+  place-items:center;
+  color:var(--color-text-primary);
+}
+.header-avatar:not(.has-photo){
+  background:var(--chip-bg);
+  border:none;
+}
+.header-avatar:not(.has-photo):hover{
+  background:var(--chip-bg-hover);
+}
+
+/* ── 2. 3-Arc Theme Ring inside existing .theme-btn slots ── */
+.theme-btn{
+  border-radius:50%!important;
+  border:none!important;
+  background:transparent!important;
+  color:var(--color-text-primary)!important;
+  box-shadow:none!important;
+  overflow:visible!important;
+}
+.theme-btn:hover{
+  background:var(--chip-bg)!important;
+  transform:none!important;
+}
+.theme-btn:active{
+  transform:scale(var(--press-scale))!important;
+}
+.theme-btn .ring-ico{
+  position:static!important;
+  width:22px;
+  height:22px;
+  display:block;
+  transform:none!important;
+  opacity:1!important;
+}
+.theme-btn .ring-ico [data-arc]{
+  opacity:.38;
+  transition:opacity var(--duration-fast) var(--ease-out);
+}
+html[data-ring-stage="light"] .theme-btn .ring-ico [data-arc="light"],
+html[data-ring-stage="warm"] .theme-btn .ring-ico [data-arc="warm"],
+html[data-ring-stage="dark"] .theme-btn .ring-ico [data-arc="dark"],
+html:not([data-ring-stage]) .theme-btn .ring-ico [data-arc="light"]{
+  opacity:1;
+}
+html[data-mode="dark"]:not([data-ring-stage]) .theme-btn .ring-ico [data-arc="light"]{opacity:.38}
+html[data-mode="dark"]:not([data-ring-stage]) .theme-btn .ring-ico [data-arc="dark"]{opacity:1}
+
+/* ── 3. Desktop Floating Sidebar Card (macOS Sequoia / iPadOS Minimalist, >= 1024px) ── */
+@media (min-width:1024px){
+  :root{
+    --rail-offset:272px;
+    --nav-sep:color-mix(in srgb,var(--color-text-primary) 7%,transparent);
+    --nav-active-bg:color-mix(in srgb,var(--color-accent) 11%,transparent);
+  }
+  html[data-theme] .side-rail,
+  .side-rail{
+    position:fixed!important;
+    top:14px!important;
+    bottom:14px!important;
+    inset-inline-start:14px!important;
+    inset-inline-end:auto!important;
+    height:calc(100dvh - 28px)!important;
+    max-height:calc(100dvh - 28px)!important;
+    margin:0!important;
+    border-radius:22px!important;
+    transform:none!important;
+    display:flex!important;
+    flex-direction:column!important;
+    overflow:hidden!important;
+    width:244px!important;
+    background:var(--surface-elevated)!important;
+    border:1px solid var(--nav-sep)!important;
+    padding:14px 10px 10px!important;
+    gap:6px!important;
+    box-shadow:0 6px 24px -18px color-mix(in srgb,var(--color-text-primary) 16%,transparent)!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+    z-index:80!important;
+  }
+  .side-rail-brand{
+    flex:0 0 auto;
+    padding:2px 8px 8px!important;
+    font-family:var(--font-ui)!important;
+    font-size:18px!important;
+    font-weight:800!important;
+    color:var(--color-text-primary)!important;
+    justify-content:flex-start!important;
+    gap:8px!important;
+    border-bottom:none!important;
+    margin-bottom:0!important;
+  }
+  .side-rail-brand .book-emblem{
+    transform:scale(.82);
+    transform-origin:center;
+  }
+  .rail-search-btn{
+    flex:0 0 auto;
+    width:100%!important;
+    min-height:34px!important;
+    border:none!important;
+    border-radius:10px!important;
+    background:var(--chip-bg)!important;
+    color:var(--color-text-muted)!important;
+    padding-inline:10px!important;
+    margin-block-end:2px!important;
+    font-size:12.5px!important;
+    transition:background var(--duration-fast) var(--ease-out),
+               color var(--duration-fast) var(--ease-out),
+               transform var(--duration-press) var(--ease-out)!important;
+  }
+  .side-rail-scroll{
+    flex:1 1 auto;
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:hidden;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    scrollbar-width:thin;
+    scrollbar-color:var(--nav-sep) transparent;
+    padding-block:2px 4px;
+  }
+  .side-rail-scroll::-webkit-scrollbar{width:4px}
+  .side-rail-scroll::-webkit-scrollbar-track{background:transparent}
+  .side-rail-scroll::-webkit-scrollbar-thumb{background:var(--nav-sep);border-radius:var(--radius-pill)}
+  .rail-search-btn:hover{
+    background:var(--chip-bg-hover)!important;
+    color:var(--color-text-primary)!important;
+  }
+  .rail-search-btn:active{transform:scale(var(--press-scale))}
+  .rail-search-btn kbd{
+    font-family:var(--font-ui);
+    font-size:10px;
+    font-weight:600;
+    padding:1px 5px;
+    border-radius:5px;
+    background:var(--surface-elevated);
+    color:var(--color-text-muted);
+    border:1px solid var(--nav-sep);
+  }
+  .rail-caption{
+    padding:10px 10px 4px!important;
+    margin-block-start:4px!important;
+    border-block-start:1px solid var(--nav-sep)!important;
+    font-size:10.5px!important;
+    font-weight:600!important;
+    color:var(--color-text-muted)!important;
+  }
+  .side-rail .nav-tab{
+    min-height:34px!important;
+    padding:6px 10px!important;
+    border-radius:10px!important;
+    background:transparent!important;
+    color:var(--color-text-secondary)!important;
+    font-size:13px!important;
+    font-weight:500!important;
+    gap:9px!important;
+    box-shadow:none!important;
+    transition:background var(--duration-fast) var(--ease-out),
+               color var(--duration-fast) var(--ease-out),
+               transform var(--duration-press) var(--ease-out)!important;
+  }
+  .side-rail .nav-tab svg{
+    width:17px!important;
+    height:17px!important;
+    stroke-width:1.85!important;
+    flex-shrink:0;
+  }
+  .side-rail .nav-tab:hover{
+    background:var(--chip-bg)!important;
+    color:var(--color-text-primary)!important;
+  }
+  .side-rail .nav-tab:active{transform:scale(var(--press-scale))}
+  .side-rail .nav-tab.active{
+    background:var(--nav-active-bg)!important;
+    color:var(--color-accent-text)!important;
+    font-weight:600!important;
+  }
+  .side-rail .nav-tab.active svg{
+    color:var(--color-accent-text)!important;
+    stroke:currentColor!important;
+  }
+  /* Unified Apple hairlines & calm rows for smart views, projects, and pages */
+  .side-rail :is(.tv-nav-box,.proj-nav-box,.pg-nav-box){
+    border-block-start:1px solid var(--nav-sep)!important;
+    border-block-end:none!important;
+    padding-block:8px 2px!important;
+    margin-block:6px 0!important;
+    gap:1px!important;
+  }
+  .side-rail .tv-nav-box{
+    border-block-start:none!important;
+    border-block-end:none!important;
+    padding-block:0 4px!important;
+    margin-block:0 2px!important;
+  }
+  .side-rail :is(.tv-nav-btn,.proj-nav-item,.pg-nav-item){
+    min-height:32px!important;
+    padding:5px 10px!important;
+    border-radius:10px!important;
+    font-size:12.5px!important;
+    font-weight:500!important;
+    gap:9px!important;
+    color:var(--color-text-secondary)!important;
+  }
+  .side-rail :is(.tv-nav-btn.active,.proj-nav-item.active,.pg-nav-item.active){
+    background:var(--nav-active-bg)!important;
+    color:var(--color-accent-text)!important;
+    font-weight:600!important;
+  }
+  .side-rail .proj-nav-title{
+    font-size:10.5px!important;
+    font-weight:600!important;
+  }
+  .side-rail .proj-add-mini{
+    width:24px!important;
+    height:24px!important;
+    border-radius:7px!important;
+  }
+  .side-rail-more-box{
+    margin-block-start:8px!important;
+    padding-block-start:6px!important;
+    border-block-start:1px solid var(--nav-sep)!important;
+  }
+  .side-rail-more-toggle{
+    border-radius:10px!important;
+    min-height:32px!important;
+    padding-inline:10px!important;
+    font-size:12px!important;
+    font-weight:500!important;
+    color:var(--color-text-muted)!important;
+  }
+  .side-rail-more-toggle:hover{
+    background:var(--chip-bg)!important;
+    color:var(--color-text-primary)!important;
+  }
+  /* Unified page canvas clearance & per-page breathing width */
+  .page{
+    padding-block:calc(28px / var(--page-zoom, 1)) calc(48px / var(--page-zoom, 1))!important;
+    padding-inline-start:calc((272px + clamp(16px,2.5vw,32px)) / var(--page-zoom, 1))!important;
+    padding-inline-end:calc(clamp(20px,3vw,40px) / var(--page-zoom, 1))!important;
+  }
+  #page-today.active,
+  #page-profile.active,
+  #page-library.active,
+  body:not(.focus-immersive) #page-focus.active{
+    display:block;
+  }
+  .page .app{
+    width:100%!important;
+    max-width:900px!important;
+    margin-inline:auto!important;
+    padding-inline:0!important;
+  }
+  :is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-stats,#page-journal,#page-profile,#page-study) .app{
+    max-width:1020px!important;
+  }
+  /* Fix Tasks 2-column overlap: tools never spill past column width */
+  #page-tasks .task-workspace{
+    grid-template-columns:minmax(250px,300px) minmax(0,1fr)!important;
+    gap:22px!important;
+    align-items:start!important;
+  }
+  #page-tasks .task-tools,
+  #page-tasks .task-results{
+    min-width:0!important;
+    width:100%!important;
+    max-width:100%!important;
+    box-sizing:border-box!important;
+  }
+  #page-tasks .task-tools{
+    overflow:hidden!important;
+  }
+  #page-tasks .task-tools :is(.search,.cats,.filters){
+    min-width:0!important;
+    width:100%!important;
+    max-width:100%!important;
+    box-sizing:border-box!important;
+  }
+  #page-tasks .task-tools .search input{
+    min-width:0!important;
+    width:100%!important;
+  }
+  #page-tasks .task-tools .filters{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:4px!important;
+  }
+  #page-tasks .task-tools .filters button{
+    flex:none!important;
+    width:100%!important;
+    padding:7px 6px!important;
+    font-size:12px!important;
+  }
+  /* Full horizontal 2-column Bento workspace on desktop (fits above the fold!) */
+  #page-today .app{
+    max-width:1120px!important;
+    gap:18px!important;
+  }
+  #page-today .day-spread{
+    display:grid!important;
+    grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr)!important;
+    gap:18px!important;
+    align-items:start!important;
+  }
+  #page-today .day-work{
+    display:flex!important;
+    flex-direction:column!important;
+    gap:14px!important;
+    width:100%!important;
+    min-width:0!important;
+  }
+  #page-today .day-margin{
+    display:flex!important;
+    flex-direction:column!important;
+    gap:14px!important;
+    align-items:stretch!important;
+    width:100%!important;
+    min-width:0!important;
+  }
+  #page-today .day-work > *,
+  #page-today .day-margin > *{
+    margin:0!important;
+    width:100%!important;
+    grid-column:auto!important;
+    order:0!important;
+  }
+  #page-today .day-margin > .day-progress,
+  #page-today .day-margin > #todayJournalSec{
+    height:auto;
+    min-block-size:0!important;
+  }
+  #page-today .day-margin .today-journal-card{
+    align-items:stretch!important;
+    text-align:start!important;
+  }
+  #page-today .day-margin .tj-title-row{
+    justify-content:flex-start!important;
+  }
+  #page-today .day-margin .tj-open-btn{
+    align-self:flex-start;
+  }
+  /* Dock focus pill cleanly inside the floating sidebar footer on desktop */
+  .focus-pill{
+    inset-inline-start:24px!important;
+    inset-inline-end:auto!important;
+    bottom:24px!important;
+    width:224px!important;
+    max-width:224px!important;
+    transform:none!important;
+    border-radius:12px!important;
+    border:1px solid var(--nav-sep)!important;
+    background:var(--nav-active-bg)!important;
+    color:var(--color-accent-text)!important;
+    padding:9px 12px!important;
+    font-size:12px!important;
+    z-index:120!important;
+    justify-content:flex-start!important;
+  }
+  .focus-pill span{max-width:none!important;flex:1;min-width:0}
+  body.has-focus-pill .side-rail{padding-bottom:68px!important}
+  body.has-focus-pill .side-rail-scroll{padding-bottom:12px!important}
+  body.has-focus-pill .page{padding-bottom:40px!important}
+}
+
+/* ── Unified Back Button & Page Headers across all pages (inspired by daftrche-ref) ── */
+.page .app > .page-back{
+  align-self:flex-start!important;
+  justify-self:start!important;
+  width:auto!important;
+  max-width:max-content!important;
+  margin:0 0 2px!important;
+  border-radius:var(--radius-pill)!important;
+  background:var(--surface-elevated)!important;
+  border:var(--divider-hairline)!important;
+  box-shadow:none!important;
+}
+.page:not(.page-apple-skip) .app > header{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:14px!important;
+  width:100%!important;
+  padding-block:6px 4px!important;
+  border:none!important;
+  border-block-end:none!important;
+  margin-block-end:0!important;
+}
+.page:not(.page-apple-skip) .app > header > div:first-child{
+  flex:1 1 auto!important;
+  min-width:0!important;
+  text-align:start!important;
+}
+.page:not(.page-apple-skip) .app > header h1{
+  font-family:var(--font-ui)!important;
+  font-size:clamp(1.7rem,3.6vw,2.15rem)!important;
+  font-weight:800!important;
+  line-height:1.25!important;
+  color:var(--color-text-primary)!important;
+  text-align:start!important;
+  margin:0!important;
+}
+.page:not(.page-apple-skip) .app > header h1 .underline{
+  display:none!important;
+}
+.page:not(.page-apple-skip) .app > header .subtitle{
+  text-align:start!important;
+  margin-top:3px!important;
+  font-size:13px!important;
+  font-weight:500!important;
+  color:var(--color-text-muted)!important;
+}
+#page-today .today-head-top > h1{
+  flex:1 1 auto!important;
+  min-width:0!important;
+  text-align:start!important;
+}
+
+/* ── 4. Mobile Bottom Nav — iOS Floating Pill Tab Bar ── */
+@media (max-width:1023px){
+  :root{
+    --nav-sep:color-mix(in srgb,var(--color-text-primary) 8%,transparent);
+    --nav-active-bg:color-mix(in srgb,var(--color-accent) 11%,transparent);
+  }
+  .bottom-nav{
+    inset-inline:14px!important;
+    bottom:max(10px,calc(var(--sab) + 8px))!important;
+    width:auto!important;
+    max-width:420px!important;
+    margin-inline:auto!important;
+    border-radius:var(--radius-pill)!important;
+    border:1px solid var(--nav-sep)!important;
+    background:color-mix(in srgb,var(--surface-elevated) 96%,transparent)!important;
+    padding:5px 6px!important;
+    height:auto!important;
+    min-height:58px!important;
+    gap:2px!important;
+    box-shadow:0 10px 28px -12px color-mix(in srgb,var(--color-text-primary) 22%,transparent),
+               0 2px 6px -2px color-mix(in srgb,var(--color-text-primary) 6%,transparent)!important;
+    backdrop-filter:none!important;
+    -webkit-backdrop-filter:none!important;
+    transform:none!important;
+  }
+  html[data-theme] .bottom-nav .nav-glider,
+  .bottom-nav .nav-glider{display:none!important;opacity:0!important}
+  .bottom-nav .nav-glider::after{display:none!important}
+  .bottom-nav:has(.nav-tab:hover) .nav-tab.active{opacity:1!important}
+  .bottom-nav .nav-tab.active,
+  .bottom-nav .nav-tab.nav-preview{transform:none!important}
+  .bottom-nav .nav-tab{
+    gap:2px!important;
+    padding:5px 4px!important;
+    border-radius:var(--radius-pill)!important;
+    min-height:48px!important;
+    color:var(--color-text-muted)!important;
+    font-size:10.5px!important;
+    font-weight:500!important;
+    background:transparent!important;
+    transition:background var(--duration-fast) var(--ease-out),
+               color var(--duration-fast) var(--ease-out),
+               transform var(--duration-press) var(--ease-out)!important;
+  }
+  .bottom-nav .nav-tab:active{transform:scale(var(--press-scale))}
+  .bottom-nav .nav-tab .nav-ico{
+    width:21px;
+    height:21px;
+    padding:0;
+  }
+  .bottom-nav .nav-tab .nav-ico-fill{display:none}
+  .bottom-nav .nav-tab.active .nav-ico-fill,
+  .bottom-nav .nav-tab.nav-preview .nav-ico-fill{display:block}
+  .bottom-nav .nav-tab.active .nav-ico-line,
+  .bottom-nav .nav-tab.nav-preview .nav-ico-line{display:none}
+  /* iOS 26 style full-item capsule around active tab icon + label */
+  .bottom-nav .nav-tab.active{
+    background:var(--nav-active-bg)!important;
+    color:var(--color-accent-text)!important;
+    font-weight:600!important;
+  }
+  .bottom-nav .nav-tab.active .nav-ico-fill{
+    width:21px!important;
+    height:21px!important;
+    padding:0!important;
+    border-radius:0!important;
+    background:transparent!important;
+    color:var(--color-accent-text)!important;
+  }
+  .bottom-nav .nav-tab.active .nav-ico-fill path,
+  .bottom-nav .nav-tab.active .nav-ico-fill circle,
+  .bottom-nav .nav-tab.active .nav-ico-fill rect{
+    stroke:var(--color-accent-text);
+  }
+  .bottom-nav .nav-tab.active[data-page="tasks"] .nav-ico-fill path,
+  .bottom-nav .nav-tab.active[data-page="focus"] .nav-ico-fill path,
+  .bottom-nav .nav-tab.active[data-page="library"] .nav-ico-fill path{
+    stroke:var(--color-accent-text)!important;
+  }
+  .bottom-nav .nav-tab.active[data-page="today"] .nav-ico-fill circle{
+    fill:var(--color-accent-text)!important;
+    stroke:none!important;
+  }
+  .bottom-nav .nav-tab.active[data-page="tasks"] .nav-ico-fill rect,
+  .bottom-nav .nav-tab.active[data-page="focus"] .nav-ico-fill circle,
+  .bottom-nav .nav-tab.active[data-page="library"] .nav-ico-fill path{
+    fill:var(--color-accent-text)!important;
+  }
+  .bottom-nav .nav-tab.active[data-page="tasks"] .nav-ico-fill path,
+  .bottom-nav .nav-tab.active[data-page="focus"] .nav-ico-fill path,
+  .bottom-nav .nav-tab.active[data-page="library"] .nav-ico-fill path:last-child{
+    fill:none!important;
+    stroke:var(--surface-elevated)!important;
+  }
+
+  /* Floating focus pill gracefully stacked above the floating tab capsule */
+  .focus-pill{
+    inset-inline:14px!important;
+    bottom:calc(max(10px,var(--sab) + 8px) + 66px)!important;
+    transform:none!important;
+    width:auto!important;
+    max-width:420px!important;
+    margin-inline:auto!important;
+    border-radius:var(--radius-pill)!important;
+    border:1px solid var(--nav-sep)!important;
+    background:var(--surface-elevated)!important;
+    padding:9px 16px!important;
+    font-size:12.5px!important;
+    justify-content:center!important;
+    box-shadow:0 6px 20px -12px color-mix(in srgb,var(--color-text-primary) 20%,transparent)!important;
+    z-index:98!important;
+  }
+  .page{
+    padding-bottom:calc((82px + var(--sab)) / var(--page-zoom, 1))!important;
+  }
+  body.has-focus-pill .page{
+    padding-bottom:calc((136px + var(--sab)) / var(--page-zoom, 1))!important;
+  }
+}
+
+/* ── 5. Mobile More Sheet — Authentic iOS Bottom Sheet ── */
+.more-sheet{
+  --nav-sep:color-mix(in srgb,var(--color-text-primary) 8%,transparent);
+  align-items:stretch!important;
+  padding-inline:0!important;
+}
+.more-sheet .more-sheet-card,
+.more-sheet:not([hidden]){
+  border-radius:26px 26px 0 0;
+}
+.more-grab{
+  width:36px;
+  height:4px;
+  border-radius:var(--radius-pill);
+  background:color-mix(in srgb,var(--color-text-primary) 18%,transparent);
+  margin:9px auto 2px;
+  flex-shrink:0;
+  touch-action:none;
+  cursor:grab;
+}
+.more-sheet .sheet-head{
+  width:100%!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  border-block-end:1px solid var(--nav-sep)!important;
+  padding:8px 18px 12px!important;
+  box-sizing:border-box;
+}
+#moreClose{
+  width:32px!important;
+  height:32px!important;
+  min-width:32px!important;
+  min-height:32px!important;
+  padding:0!important;
+  display:grid!important;
+  place-items:center!important;
+  border-radius:50%!important;
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+  cursor:pointer;
+  flex-shrink:0;
+  position:relative;
+  z-index:2;
+}
+#moreClose:hover{background:var(--chip-bg-hover)!important;color:var(--color-text-primary)!important}
+#moreClose svg{width:16px;height:16px;display:block;stroke:currentColor;fill:none;stroke-width:2.2}
+.more-sheet .more-search-trigger{
+  border:none!important;
+  background:var(--chip-bg)!important;
+  border-radius:12px!important;
+  min-height:42px!important;
+}
+.more-sheet .more-item{
+  min-height:52px!important;
+  border-radius:14px!important;
+  background:var(--chip-bg)!important;
+  border:none!important;
+  padding-inline:14px!important;
+  transition:background var(--duration-fast) var(--ease-out),
+             transform var(--duration-press) var(--ease-out)!important;
+}
+.more-sheet :is(.tv-nav-box,.proj-nav-box,.pg-nav-box){
+  border-block-start:1px solid var(--nav-sep)!important;
+  border-block-end:none!important;
+}
+.more-sheet .pg-nav-item{
+  min-height:46px!important;
+  border-radius:14px!important;
+  background:var(--chip-bg)!important;
+  padding-inline:14px!important;
+}
+.more-sheet .more-item:hover{background:var(--chip-bg-hover)!important}
+.more-sheet .more-item:active{transform:scale(var(--press-scale))}
+.more-sheet.dragging{transition:none!important}
+
+/* ── 6. Unified Apple Minimalist Design Tokens & Headers (All Pages & Panels) ── */
+:is(#page-today,#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings,.task-view-panel,.task-inspector,.project-hub,.page-editor){
+  --ios-hairline:1px solid color-mix(in srgb,var(--color-text-primary) 7%,transparent);
+  --ios-sep:color-mix(in srgb,var(--color-text-primary) 8%,transparent);
+  --ios-radius:18px;
+  --ios-radius-sm:14px;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .app>header{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:14px!important;
+  width:100%!important;
+  padding-block:6px 4px!important;
+  margin-block-end:0!important;
+  border:none!important;
+  border-block-end:none!important;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .app>header>div:first-child{
+  flex:1 1 auto!important;
+  min-width:0!important;
+  text-align:start!important;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .app>header h1{
+  font-family:var(--font-ui)!important;
+  font-size:clamp(1.7rem,3.6vw,2.15rem)!important;
+  font-weight:800!important;
+  line-height:1.25!important;
+  color:var(--color-text-primary)!important;
+  margin:0!important;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .app>header h1 .underline{display:none!important}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .app>header .subtitle{
+  font-size:13px!important;
+  font-weight:500!important;
+  color:var(--color-text-muted)!important;
+  margin-top:3px!important;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .header-actions{
+  display:flex!important;
+  align-items:center!important;
+  gap:4px!important;
+  flex-shrink:0;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .header-actions :is(.header-search-btn,.header-avatar,.theme-btn){
+  inline-size:38px!important;
+  block-size:38px!important;
+  width:38px!important;
+  height:38px!important;
+  border-radius:50%!important;
+  border:none!important;
+  background:transparent!important;
+  color:var(--color-text-secondary)!important;
+  box-shadow:none!important;
+  padding:0!important;
+  transform:none!important;
+  transition:background var(--duration-fast) var(--ease-out),
+             color var(--duration-fast) var(--ease-out),
+             transform var(--duration-press) var(--ease-out)!important;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .header-actions :is(.header-search-btn,.header-avatar,.theme-btn):hover{
+  background:var(--chip-bg)!important;
+  color:var(--color-text-primary)!important;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .header-actions :is(.header-search-btn,.header-avatar,.theme-btn):active{
+  transform:scale(var(--press-scale))!important;
+}
+:is(#page-tasks,#page-focus,#page-library,#page-calendar,#page-study,#page-journal,#page-stats,#page-profile,#page-settings) .header-actions .header-avatar.has-photo img{
+  border-radius:50%!important;
+  border:var(--ios-hairline)!important;
+}
+.page .page-back{
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+  border-radius:var(--radius-pill)!important;
+  min-height:34px!important;
+  padding:0 12px!important;
+  font-size:12.5px!important;
+  font-weight:600!important;
+  box-shadow:none!important;
+}
+.page .page-back:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-today .app>header{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  gap:4px!important;
+  padding-block:6px 2px!important;
+  margin-block-end:0!important;
+  border:none!important;
+}
+#page-today .today-head-top{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:12px!important;
+  width:100%!important;
+  text-align:start!important;
+}
+#page-today .folio-label{display:none!important}
+#page-today #todayGreet{
+  font-family:var(--font-ui)!important;
+  font-size:clamp(1.7rem,3.6vw,2.15rem)!important;
+  font-weight:800!important;
+  line-height:1.25!important;
+  color:var(--color-text-primary);
+  margin:0!important;
+}
+#page-today .header-actions{
+  display:flex!important;
+  align-items:center!important;
+  gap:4px!important;
+  flex-shrink:0;
+}
+/* Unified quiet iOS toolbar circles for Search, Profile, Theme */
+#page-today .header-actions :is(.header-search-btn,.header-avatar,.theme-btn){
+  inline-size:38px!important;
+  block-size:38px!important;
+  width:38px!important;
+  height:38px!important;
+  border-radius:50%!important;
+  border:none!important;
+  background:transparent!important;
+  color:var(--color-text-secondary)!important;
+  box-shadow:none!important;
+  padding:0!important;
+  transform:none!important;
+  transition:background var(--duration-fast) var(--ease-out),
+             color var(--duration-fast) var(--ease-out),
+             transform var(--duration-press) var(--ease-out)!important;
+}
+#page-today .header-actions :is(.header-search-btn,.header-avatar,.theme-btn):hover{
+  background:var(--chip-bg)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-today .header-actions :is(.header-search-btn,.header-avatar,.theme-btn):active{
+  transform:scale(var(--press-scale))!important;
+}
+#page-today .header-actions .header-avatar.has-photo img{
+  border-radius:50%!important;
+  border:var(--ios-hairline)!important;
+}
+/* Whisper-quiet Jalali date & summary caption (no dot, no dashed rule) */
+#page-today .ui-status-strip{
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  flex-wrap:wrap!important;
+  gap:4px 7px!important;
+  width:100%!important;
+  min-height:0!important;
+  padding-block:0 8px!important;
+  border-block-end:none!important;
+  font-size:13px!important;
+  color:var(--color-text-muted)!important;
+  text-align:start!important;
+}
+#page-today .ui-status-dot{display:none!important}
+#page-today .today-date-link{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:5px!important;
+  width:auto!important;
+  flex:0 0 auto!important;
+  min-height:0!important;
+  padding:2px 0!important;
+  border:none!important;
+  border-radius:6px!important;
+  background:transparent!important;
+  color:var(--color-text-secondary)!important;
+  font-size:13px!important;
+  font-weight:600!important;
+  margin:0!important;
+  white-space:nowrap!important;
+  flex-shrink:0!important;
+}
+#page-today .today-date-link:hover{
+  color:var(--color-accent-text)!important;
+  background:transparent!important;
+}
+#page-today .today-date-link svg{
+  color:var(--color-text-muted)!important;
+  opacity:.72;
+}
+#page-today .today-date-link .subtitle{
+  font-size:13px!important;
+  color:inherit!important;
+  margin:0!important;
+  white-space:nowrap!important;
+}
+#page-today .today-summary{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:7px!important;
+  width:auto!important;
+  max-width:none!important;
+  flex:0 0 auto!important;
+  padding:0!important;
+  margin:0!important;
+  border:none!important;
+  background:transparent!important;
+  color:var(--color-text-muted)!important;
+  font-size:12.5px!important;
+  font-weight:500!important;
+  line-height:1.5!important;
+  white-space:nowrap!important;
+  flex-shrink:0!important;
+}
+#page-today .ui-status-sep,
+#page-today .ts-sep{
+  width:3px;
+  height:3px;
+  border-radius:50%;
+  background:var(--color-text-muted);
+  opacity:.5;
+  flex-shrink:0;
+}
+#page-today .today-summary::before{display:none!important}
+#page-today .today-occasion{
+  flex:1 0 100%!important;
+  width:100%;
+  margin:2px 0 0!important;
+  font-size:12px!important;
+  font-weight:500!important;
+  color:var(--color-text-muted)!important;
+  line-height:1.55!important;
+}
+#page-today .today-occasion.is-birthday{
+  color:var(--color-accent-text)!important;
+  font-weight:600!important;
+}
+/* Borderless iOS Calendar 7-day strip — solid accent circle strictly around today's date */
+#page-today .header-week{
+  display:grid!important;
+  grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  gap:2px!important;
+  width:100%!important;
+  padding-block:4px 2px!important;
+  padding-inline:0!important;
+  border:none!important;
+  border-inline-start:none!important;
+  border-block-end:none!important;
+}
+#page-today .header-week::before{display:none!important}
+#page-today .header-week button{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:4px!important;
+  min-height:54px!important;
+  border:none!important;
+  border-radius:var(--ios-radius-sm)!important;
+  background:transparent!important;
+  color:var(--color-text-muted)!important;
+  font-size:11px!important;
+  font-weight:500!important;
+  padding:4px 2px!important;
+  cursor:pointer;
+  transition:background var(--duration-fast) var(--ease-out),
+             color var(--duration-fast) var(--ease-out),
+             transform var(--duration-press) var(--ease-out)!important;
+}
+#page-today .header-week button strong{
+  display:grid!important;
+  place-items:center!important;
+  inline-size:34px!important;
+  block-size:34px!important;
+  border-radius:50%!important;
+  font-size:15px!important;
+  font-weight:600!important;
+  color:var(--color-text-primary);
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+  transition:background var(--duration-fast) var(--ease-out),
+             color var(--duration-fast) var(--ease-out)!important;
+}
+#page-today .header-week button:hover{
+  background:transparent!important;
+}
+#page-today .header-week button:not([aria-current="date"]):hover strong{
+  background:var(--chip-bg)!important;
+}
+#page-today .header-week button[aria-current="date"]{
+  background:transparent!important;
+  color:var(--color-accent-text)!important;
+  font-weight:600!important;
+}
+#page-today .header-week button[aria-current="date"] strong{
+  inline-size:34px!important;
+  block-size:34px!important;
+  border-radius:50%!important;
+  background:var(--color-accent)!important;
+  color:var(--color-text-on-accent)!important;
+  font-weight:700!important;
+}
+
+/* Redesigned Apple Focus Card («الان چی کار کنیم؟» — keeps .sheet-paper class for tests) */
+#todayFrog.frog-sec{margin:0!important;padding:0!important;container-type:inline-size}
+#page-today .day-work>.frog-sec>.frog-hero.frog-strip-paper,
+#todayFrog .frog-hero.frog-strip-paper{
+  --sheet-rule:none;
+  --sheet-paper:color-mix(in srgb,var(--color-accent) 4.5%,var(--surface-elevated));
+  flex:0 0 auto!important;
+  min-block-size:0!important;
+  min-height:0!important;
+  height:auto!important;
+  padding:15px 18px!important;
+  border-radius:var(--ios-radius)!important;
+  background:color-mix(in srgb,var(--color-accent) 4.5%,var(--surface-elevated))!important;
+  border:1px solid color-mix(in srgb,var(--color-accent) 16%,transparent)!important;
+  box-shadow:none!important;
+  text-align:start!important;
+  align-items:stretch!important;
+  justify-content:flex-start!important;
+  gap:12px!important;
+}
+#todayFrog .frog-hero.sheet-paper::before,
+#todayFrog .frog-hero.sheet-paper::after{
+  display:none!important;
+}
+#todayFrog .frog-strip-row{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  text-align:start;
+  gap:14px;
+  min-width:0;
+}
+#todayFrog .frog-avatar,
+#page-today .day-work .frog-emoji{
+  width:50px;
+  height:50px;
+  flex-shrink:0;
+  display:grid;
+  place-items:center;
+  padding:4px!important;
+  border-radius:16px!important;
+  background:color-mix(in srgb,var(--color-accent) 10%,var(--surface-elevated))!important;
+  animation:none!important;
+}
+#todayFrog .frog-strip-mascot .qorqori{
+  width:40px;
+  height:40px;
+  display:block;
+}
+#todayFrog .frog-strip-body{
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:3px;
+  text-align:start;
+}
+#todayFrog .frog-strip-label{
+  display:inline-flex;
+  align-self:flex-start;
+  padding:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  color:var(--color-accent-text)!important;
+  font-size:11px!important;
+  font-weight:700!important;
+  line-height:1.3!important;
+}
+#todayFrog .frog-strip-title{
+  margin:0;
+  font-family:var(--font-ui)!important;
+  font-size:15.5px!important;
+  font-weight:800!important;
+  line-height:1.45!important;
+  color:var(--color-text-primary);
+  white-space:normal;
+  word-break:break-word;
+  max-width:none;
+}
+#todayFrog .frog-strip-meta{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-start;
+  gap:6px;
+  margin-block-start:2px;
+}
+#todayFrog .frog-chip-v4{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:2px 8px;
+  border-radius:var(--radius-pill);
+  background:var(--surface-elevated);
+  border:1px solid color-mix(in srgb,var(--color-text-primary) 7%,transparent);
+  color:var(--color-text-secondary);
+  font-size:11px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+#todayFrog .frog-chip-v4.is-pri i{
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--fc,var(--color-accent));
+  flex-shrink:0;
+}
+#todayFrog .frog-chip-v4.is-late{
+  color:var(--color-danger);
+  background:color-mix(in srgb,var(--color-danger) 11%,var(--surface-elevated));
+  border-color:color-mix(in srgb,var(--color-danger) 18%,transparent);
+}
+#todayFrog .rec-reason{
+  margin:2px 0 0;
+  font-size:12px;
+  font-weight:500;
+  color:var(--color-text-muted);
+  line-height:1.55;
+}
+#todayFrog .frog-strip-actions{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:nowrap;
+  gap:6px;
+  width:auto;
+  flex-shrink:0;
+}
+#todayFrog .frog-hero .frog-start{
+  min-height:38px!important;
+  padding:0 16px!important;
+  border-radius:var(--radius-pill)!important;
+  background:var(--color-accent)!important;
+  color:var(--color-text-on-accent)!important;
+  font-size:12.5px!important;
+  font-weight:700!important;
+  border:none!important;
+  cursor:pointer;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:6px!important;
+  white-space:nowrap;
+}
+#todayFrog .frog-hero .frog-start:hover{background:var(--color-accent-strong)!important}
+#todayFrog .frog-hero .frog-next{
+  min-height:38px!important;
+  padding:0 12px!important;
+  border-radius:var(--radius-pill)!important;
+  border:none!important;
+  background:var(--surface-elevated)!important;
+  color:var(--color-text-secondary)!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  cursor:pointer;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  white-space:nowrap;
+}
+#todayFrog .frog-hero .frog-next:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#todayFrog .frog-hero .frog-toggle{
+  min-height:34px!important;
+  width:34px!important;
+  padding:0!important;
+  display:grid;
+  place-items:center;
+  border-radius:50%!important;
+  background:var(--surface-elevated)!important;
+  color:var(--color-text-muted)!important;
+}
+#todayFrog .frog-hero .frog-toggle:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#todayFrog .frog-hero .frog-details{
+  align-items:stretch!important;
+  text-align:start!important;
+  padding-top:10px!important;
+  border-block-start:1px solid color-mix(in srgb,var(--color-accent) 12%,transparent);
+}
+#todayFrog .frog-hero .rec-alts ul{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+}
+#todayFrog .frog-hero .rec-alt{
+  background:var(--surface-elevated);
+  border:1px solid color-mix(in srgb,var(--color-text-primary) 7%,transparent);
+  border-radius:12px;
+  min-height:40px;
+  padding:8px 14px;
+  font-size:13px;
+  font-weight:500;
+}
+#todayFrog .frog-hero .rec-alt::before{
+  content:none!important;
+  display:none!important;
+}
+@container (max-width:520px){
+  #todayFrog .frog-strip-row{
+    flex-wrap:wrap;
+    align-items:flex-start;
+  }
+  #todayFrog .frog-strip-actions{
+    width:100%;
+    padding-top:4px;
+    justify-content:stretch;
+  }
+  #todayFrog .frog-hero .frog-start{
+    flex:1;
+    min-height:42px!important;
+  }
+  #todayFrog .frog-hero .frog-next{
+    min-height:42px!important;
+    padding-inline:14px!important;
+  }
+  #todayFrog .frog-hero .frog-toggle{
+    width:42px!important;
+    height:42px!important;
+  }
+}
+@media (max-width:780px){
+  #todayFrog .frog-strip-row{
+    flex-wrap:wrap;
+    align-items:flex-start;
+  }
+  #todayFrog .frog-strip-actions{
+    width:100%;
+    padding-top:4px;
+    justify-content:stretch;
+  }
+  #todayFrog .frog-hero .frog-start{
+    flex:1;
+    min-height:44px!important;
+  }
+  #todayFrog .frog-hero .frog-next{
+    min-height:44px!important;
+    padding-inline:14px!important;
+  }
+  #todayFrog .frog-hero .frog-toggle{
+    width:44px!important;
+    height:44px!important;
+  }
+}
+
+/* Horizontal empty / all-done card */
+#page-today .day-work>.frog-sec>.frog-hero.frog-empty,
+#todayFrog .frog-hero.frog-empty{
+  --sheet-rule:none;
+  --sheet-paper:var(--surface-elevated);
+  display:flex!important;
+  flex-direction:row!important;
+  flex-wrap:wrap!important;
+  flex:0 0 auto!important;
+  min-block-size:0!important;
+  min-height:0!important;
+  height:auto!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  padding:16px 20px!important;
+  border-radius:var(--ios-radius)!important;
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  box-shadow:none!important;
+  text-align:start!important;
+  gap:14px!important;
+}
+#todayFrog .frog-empty-head{
+  flex:1;
+  min-width:220px;
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  text-align:start;
+  gap:12px;
+}
+#todayFrog .frog-empty-copy{
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:3px;
+}
+#todayFrog .frog-hero.frog-empty .frog-emoji{animation:none!important;width:50px;height:50px}
+#todayFrog .frog-hero.frog-empty .frog-emoji .qorqori{width:42px!important;height:42px!important}
+#todayFrog .frog-hero.frog-empty .frog-kicker{
+  display:inline-flex!important;
+  align-self:flex-start!important;
+  width:auto!important;
+  border:none!important;
+  border-radius:0!important;
+  background:transparent!important;
+  padding:0!important;
+  font-size:11px!important;
+  font-weight:700!important;
+  color:var(--color-accent-text)!important;
+}
+#todayFrog .frog-hero.frog-empty .frog-empty-title{
+  margin:0;
+  font-family:var(--font-ui)!important;
+  font-size:15.5px!important;
+  font-weight:800!important;
+  line-height:1.45!important;
+}
+#todayFrog .frog-hero.frog-empty .frog-none{
+  max-width:none;
+  margin:0;
+  font-size:12.5px;
+  line-height:1.6;
+}
+#todayFrog .frog-empty-actions{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  padding-inline-start:0;
+  gap:8px;
+  flex-shrink:0;
+}
+@media (max-width:649px){
+  #todayFrog .frog-empty-actions{
+    padding-inline-start:0;
+  }
+  #todayFrog .frog-empty-actions .frog-add{
+    flex:1;
+    min-height:44px!important;
+  }
+}
+#todayFrog .frog-add{
+  margin:0!important;
+  min-height:38px!important;
+  padding:0 16px!important;
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-primary)!important;
+  font-size:12.5px!important;
+  font-weight:600!important;
+}
+#todayFrog .frog-add.is-primary{
+  background:var(--color-accent)!important;
+  color:var(--color-text-on-accent)!important;
+}
+#todayFrog .frog-add:hover{opacity:.92}
+
+/* Quick Add Bar — Apple Reminders / Spotlight minimal rounded field */
+#page-today .today-add{
+  border-radius:16px!important;
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  min-height:50px!important;
+  padding-block:6px!important;
+  padding-inline:16px 8px!important;
+  box-shadow:none!important;
+}
+#page-today .today-add .ta-ico{
+  display:none!important;
+}
+#page-today .today-add input{
+  font-size:14.5px!important;
+  padding:7px 0!important;
+}
+#page-today .today-add:focus-within{
+  background:var(--surface-elevated)!important;
+  border-color:color-mix(in srgb,var(--color-accent) 55%,transparent)!important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 12%,transparent)!important;
+}
+#page-today .today-go{
+  position:relative;
+  border-radius:50%!important;
+  inline-size:34px!important;
+  block-size:34px!important;
+  min-inline-size:34px!important;
+  min-block-size:34px!important;
+  width:34px!important;
+  height:34px!important;
+  padding:0!important;
+  display:grid!important;
+  place-items:center!important;
+}
+#page-today .today-go::after{
+  content:"";
+  position:absolute;
+  inset:-6px;
+}
+#page-today .today-go svg{
+  width:18px;
+  height:18px;
+}
+#page-today .today-go-label{display:none!important}
+
+/* Today's Tasks — Authentic iOS Reminders Inset Grouped List */
+#page-today .day-work>section:not(.frog-sec):not(.world-card):not(#todayReading),
+#page-today #todayReading{
+  background:transparent!important;
+  border:none!important;
+  border-radius:0!important;
+  padding:0!important;
+  box-shadow:none!important;
+}
+#page-today .day-work .sec-head{
+  padding-inline:4px;
+  margin-block-end:8px!important;
+  align-items:center!important;
+}
+#page-today .today-sec h2{
+  font-family:var(--font-ui)!important;
+  font-size:13.5px!important;
+  font-weight:700!important;
+  color:var(--color-text-secondary)!important;
+  gap:6px!important;
+}
+#page-today .today-sec h2::before{display:none!important}
+#page-today .today-count{
+  background:transparent!important;
+  color:var(--color-text-muted)!important;
+  padding:0!important;
+  min-inline-size:0!important;
+  min-block-size:0!important;
+  font-size:12.5px!important;
+  font-weight:500!important;
+  font-variant-numeric:tabular-nums;
+}
+#page-today .today-dice{
+  background:transparent!important;
+  border:none!important;
+  color:var(--color-accent-text)!important;
+  min-height:30px!important;
+  padding:4px 8px!important;
+  border-radius:10px!important;
+  font-size:12.5px!important;
+  font-weight:600!important;
+  box-shadow:none!important;
+}
+#page-today .today-dice:hover{
+  background:var(--chip-bg)!important;
+}
+#page-today .today-list{
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:var(--ios-radius)!important;
+  overflow:hidden!important;
+  padding:0!important;
+}
+#page-today .today-list .t-row{
+  position:relative;
+  min-height:52px;
+  padding:12px 16px!important;
+  gap:6px 12px!important;
+  border:none!important;
+  background:transparent!important;
+  animation:none!important;
+}
+#page-today .today-list .t-row:hover{
+  background:color-mix(in srgb,var(--color-text-primary) 2.5%,transparent)!important;
+}
+#page-today .today-list .t-row:not(:last-child)::after{
+  content:"";
+  position:absolute;
+  inset-block-end:0;
+  inset-inline-start:50px;
+  inset-inline-end:16px;
+  height:1px;
+  background:var(--ios-sep);
+  pointer-events:none;
+}
+#page-today .today-list .t-empty{
+  padding:28px 18px!important;
+  font-size:13px!important;
+  color:var(--color-text-muted)!important;
+}
+@media (max-width:649px){
+  #page-today .today-list .t-row{
+    display:flex!important;
+    flex-wrap:wrap!important;
+    align-items:center!important;
+    column-gap:10px!important;
+    row-gap:5px!important;
+    padding:12px 14px!important;
+  }
+  #page-today .today-list .t-row .t-check{order:1}
+  #page-today .today-list .t-row .t-title{order:2;flex:1 1 calc(100% - 72px)!important;font-size:14.5px!important;line-height:1.5!important}
+  #page-today .today-list .t-row .t-del{order:3;margin-inline-start:auto}
+  #page-today .today-list .t-row :is(.t-span,.t-due,.t-dur){order:4;margin-inline-start:0}
+  #page-today .today-list .t-row .t-title + :is(.t-span,.t-due,.t-dur){margin-inline-start:32px}
+  #page-today .today-list .t-row:not(:last-child)::after{
+    inset-inline-start:46px;
+    inset-inline-end:14px;
+  }
+}
+#page-today .t-dot{display:none!important}
+#page-today .t-check{
+  width:22px!important;
+  height:22px!important;
+  border-radius:50%!important;
+  border:1.75px solid var(--pr,var(--color-border-strong))!important;
+  background:transparent!important;
+}
+#page-today .t-row.done .t-check{
+  background:var(--color-success)!important;
+  border-color:var(--color-success)!important;
+}
+#page-today .t-title{
+  flex:1;
+  min-width:0;
+  border:none;
+  background:transparent;
+  padding:0;
+  text-align:start;
+  font-family:var(--font-ui);
+  color:var(--color-text-primary);
+  cursor:pointer;
+  font-size:14.5px!important;
+  font-weight:500!important;
+  line-height:1.5!important;
+  background-image:none!important;
+  background-size:0 0!important;
+  text-decoration:none;
+}
+#page-today .t-title:focus-visible{
+  outline:2px solid var(--color-focus);
+  outline-offset:2px;
+  border-radius:6px;
+}
+#page-today .t-row.done :is(.t-dur,.t-span){
+  display:none!important;
+}
+#page-today .t-row.done .t-title{
+  color:var(--color-text-muted)!important;
+  font-weight:400!important;
+  background-image:none!important;
+  background-size:0 0!important;
+  text-decoration:line-through!important;
+  text-decoration-thickness:1.5px!important;
+  text-decoration-color:color-mix(in srgb,var(--color-text-muted) 62%,transparent)!important;
+}
+@media (hover:hover) and (min-width:650px){
+  #page-today .today-list .t-row{
+    transition:background-color var(--duration-fast),opacity var(--duration-base),transform var(--duration-fast),padding-inline-end var(--duration-fast) var(--ease-out)!important;
+  }
+  #page-today .today-list .t-row .t-del{
+    position:absolute;
+    inset-inline-end:10px;
+    inset-block-start:50%;
+    transform:translateY(-50%) scale(.85);
+    z-index:2;
+  }
+  #page-today .today-list .t-row:hover .t-del,
+  #page-today .today-list .t-row .t-del:focus-visible{
+    opacity:1;
+    transform:translateY(-50%) scale(1);
+  }
+  #page-today .today-list .t-row:hover,
+  #page-today .today-list .t-row:focus-within{
+    padding-inline-end:44px!important;
+  }
+}
+#page-today .t-due,
+#page-today .t-dur,
+#page-today .t-span{
+  font-size:11px!important;
+  font-weight:500!important;
+  padding:2px 8px!important;
+  border:none!important;
+}
+#page-today .t-span,
+#page-today .t-dur{
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+}
+/* Quiet iOS text-chevron action outside the grouped list */
+#page-today .today-all{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  align-self:flex-start!important;
+  gap:5px!important;
+  width:auto!important;
+  min-height:36px!important;
+  margin:4px 4px 0!important;
+  white-space:nowrap!important;
+  border:none!important;
+  border-radius:10px!important;
+  background:transparent!important;
+  padding:4px 6px!important;
+  font-size:13px!important;
+  font-weight:600!important;
+  color:var(--color-accent-text)!important;
+}
+#page-today .today-all:hover{
+  background:var(--chip-bg)!important;
+  text-decoration:none!important;
+}
+
+/* Reading Today row — matches iOS inset card */
+#page-today .today-reading li{
+  border-radius:var(--ios-radius)!important;
+  border:var(--ios-hairline)!important;
+  background:var(--surface-elevated)!important;
+  box-shadow:none!important;
+  padding:13px 16px!important;
+}
+#page-today .tr-track{
+  height:4px!important;
+  background:var(--ios-sep)!important;
+}
+#page-today .tr-go{
+  min-height:34px!important;
+  padding:0 14px!important;
+  font-size:12px!important;
+  font-weight:600!important;
+}
+
+/* Backup Nudge — slim iOS inline notice banner (never overshadows tasks) */
+#page-today .backup-nudge{
+  border-radius:var(--ios-radius-sm)!important;
+  border:1px solid color-mix(in srgb,var(--color-accent) 14%,transparent)!important;
+  background:color-mix(in srgb,var(--color-accent) 5.5%,var(--surface-elevated))!important;
+  box-shadow:none!important;
+  padding:11px 16px!important;
+  margin:0!important;
+}
+#page-today .backup-nudge[hidden]{display:none!important}
+#page-today .backup-nudge p{
+  font-size:12.5px!important;
+  line-height:1.6!important;
+  color:var(--color-text-secondary)!important;
+  margin:0 0 8px!important;
+}
+#page-today .backup-nudge-actions{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-shrink:0;
+}
+#page-today .backup-nudge-actions .go{
+  min-height:32px!important;
+  padding:0 14px!important;
+  border-radius:var(--radius-pill)!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  white-space:nowrap!important;
+}
+#page-today .backup-nudge-actions .skip{
+  min-height:32px!important;
+  padding:0 10px!important;
+  font-size:12px!important;
+  color:var(--color-text-muted)!important;
+}
+@media (min-width:650px){
+  #page-today .backup-nudge:not([hidden]){
+    display:flex!important;
+    align-items:center!important;
+    justify-content:space-between!important;
+    gap:16px!important;
+  }
+  #page-today .backup-nudge p{
+    margin:0!important;
+    flex:1;
+    min-width:0;
+  }
+}
+
+/* Consistent keyboard focus ring across all v4 interactive controls */
+:is(.proj-nav-item,.tv-nav-btn,.pg-nav-item,.proj-add-mini,.proj-view-tab,.tv-pop-chip,.proj-hub-back,.pe-tool-btn,.pe-slash-item):focus-visible{
+  outline:2px solid var(--color-focus);
+  outline-offset:2px;
+}
+
+/* Consistent quick-add-first flow on BOTH desktop and mobile */
+#page-today .day-work{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:16px!important;
+}
+#page-today .day-work #todayAddForm{order:1!important}
+#page-today .day-work #todayAddError{order:2!important}
+#page-today .day-work #todayQuickAddPreview{order:3!important}
+#page-today .day-work #todayFrog{order:4!important}
+#page-today .day-work #worldCard{order:5!important}
+#page-today .day-work #todayReading{order:6!important}
+#page-today .day-work > section:not([id]){order:7!important}
+
+/* ── 7. 5 Core Pages Polish (Inspired by daftrche-ref + v4 calm tokens) ── */
+
+@media (min-width:1024px){
+  body.task-inspector-open #page-today{
+    padding-inline-end:calc((350px + 28px) / var(--page-zoom, 1))!important;
+  }
+}
+@media (min-width:1024px) and (max-width:1599px){
+  body.task-inspector-open #page-today .day-spread{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+  body.task-inspector-open #page-today .day-margin{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    align-items:stretch!important;
+  }
+}
+/* 7A. Today — Horizontal Progress Card inside Right/End Column */
+#page-today .day-margin>.day-progress{
+  display:grid!important;
+  grid-template-columns:auto 1fr!important;
+  grid-template-rows:auto auto!important;
+  align-content:center!important;
+  align-items:center!important;
+  column-gap:16px!important;
+  row-gap:3px!important;
+  text-align:start!important;
+  border-radius:var(--ios-radius)!important;
+  border:var(--ios-hairline)!important;
+  background:var(--surface-elevated)!important;
+  box-shadow:none!important;
+  padding:18px 20px!important;
+}
+#page-today .day-progress .activity-dial{
+  grid-column:1;
+  grid-row:1 / 3;
+  inline-size:74px!important;
+  margin:0!important;
+}
+#page-today .day-progress .sec-head{
+  grid-column:2;
+  grid-row:1;
+  justify-content:flex-start!important;
+  flex-wrap:wrap!important;
+  gap:6px 8px!important;
+  margin:0!important;
+  align-self:end!important;
+}
+#page-today .day-progress .tp-track{
+  display:none!important;
+}
+#page-today .day-progress .tp-track i{
+  background:var(--color-accent)!important;
+}
+#page-today .day-progress .tp-track i.full{
+  background:var(--color-success)!important;
+}
+#page-today .day-progress .activity-dial svg{
+  stroke-width:6!important;
+}
+#page-today .day-progress .activity-dial .dial-track{
+  stroke:var(--ios-sep)!important;
+}
+#page-today .day-progress .activity-dial strong{
+  font-size:1.1rem!important;
+  font-weight:800!important;
+  color:var(--color-text-primary)!important;
+  font-variant-numeric:tabular-nums;
+}
+#page-today .day-progress .tp-text{
+  grid-column:2;
+  grid-row:2;
+  align-self:start!important;
+  text-align:start!important;
+  font-size:12.5px!important;
+  color:var(--color-text-muted)!important;
+  min-height:0!important;
+  margin-top:0!important;
+}
+#page-today .day-progress .tp-text b{
+  color:var(--color-text-primary)!important;
+  font-weight:700!important;
+}
+#page-today .day-margin>#todayJournalSec{
+  display:grid!important;
+  grid-template-columns:1fr auto!important;
+  grid-template-rows:1fr auto!important;
+  align-items:end!important;
+  gap:10px 8px!important;
+  border-radius:var(--ios-radius)!important;
+  border:var(--ios-hairline)!important;
+  background:var(--surface-elevated)!important;
+  box-shadow:none!important;
+  padding:18px 20px!important;
+}
+#page-today .day-margin .today-journal-card{
+  display:contents!important;
+}
+#page-today .day-margin .tj-info{
+  grid-column:1 / -1;
+  grid-row:1;
+  width:100%!important;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  align-self:stretch;
+  text-align:start!important;
+}
+#page-today .day-margin .tj-title-row{
+  justify-content:flex-start!important;
+}
+#page-today .day-margin .tj-title{
+  font-family:var(--font-ui)!important;
+  font-size:13.5px!important;
+  font-weight:700!important;
+  color:var(--color-text-secondary)!important;
+}
+#page-today .day-margin .tj-note-input{
+  resize:none!important;
+  min-height:84px!important;
+  font-size:13.5px!important;
+  line-height:1.7!important;
+  color:var(--color-text-primary)!important;
+  padding:0!important;
+}
+#page-today .day-margin .tj-open-btn{
+  grid-column:1;
+  grid-row:2;
+  justify-self:start;
+  background:transparent!important;
+  color:var(--color-accent-text)!important;
+  border:none!important;
+  padding:4px 0!important;
+  min-height:32px!important;
+  font-size:12.5px!important;
+  font-weight:600!important;
+}
+#page-today .day-margin .tj-open-btn:hover{
+  background:var(--chip-bg)!important;
+  padding-inline:8px!important;
+  margin-inline-start:-8px!important;
+}
+#page-today .day-margin .wd-trigger-wrap{
+  grid-column:2;
+  grid-row:2;
+  justify-self:end;
+  margin-top:0!important;
+  width:auto!important;
+}
+#page-today .day-margin .wd-trigger{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:var(--radius-pill)!important;
+  min-height:32px!important;
+  padding:0 12px!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  color:var(--color-text-secondary)!important;
+}
+#page-today .day-margin .wd-trigger:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-today .today-sec{
+  border-radius:var(--ios-radius)!important;
+}
+
+/* 7B. Tasks — Apple Reminders Minimalist Redesign */
+#page-tasks .app{
+  gap:18px!important;
+}
+#page-tasks .add-form{
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:16px!important;
+  padding:8px 14px 8px 8px!important;
+  box-shadow:none!important;
+  gap:6px!important;
+  transition:border-color var(--duration-fast) var(--ease-out),box-shadow var(--duration-fast) var(--ease-out)!important;
+}
+#page-tasks .add-form:focus-within{
+  border-color:color-mix(in srgb,var(--color-accent) 55%,transparent)!important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 12%,transparent)!important;
+}
+#page-tasks .add-line{
+  align-items:center!important;
+  gap:8px!important;
+}
+#page-tasks .add-line input{
+  font-size:14.5px!important;
+  padding:8px 2px!important;
+}
+#page-tasks .add-btn{
+  position:relative;
+  inline-size:34px!important;
+  block-size:34px!important;
+  min-inline-size:34px!important;
+  min-block-size:34px!important;
+  width:34px!important;
+  height:34px!important;
+  border-radius:50%!important;
+  padding:0!important;
+  box-shadow:none!important;
+  display:grid!important;
+  place-items:center!important;
+}
+#page-tasks .add-btn::after{
+  content:"";
+  position:absolute;
+  inset:-6px;
+}
+#page-tasks .add-btn svg{
+  width:18px;
+  height:18px;
+}
+#page-tasks .add-meta{
+  padding-inline:2px 6px!important;
+}
+#page-tasks .add-more-toggle{
+  background:transparent!important;
+  border:none!important;
+  padding:2px 6px!important;
+  min-height:28px!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  color:var(--color-accent-text)!important;
+  border-radius:8px!important;
+}
+#page-tasks .add-more-toggle:hover{
+  background:var(--chip-bg)!important;
+}
+#page-tasks .add-more{
+  border-block-start:1px solid var(--ios-sep)!important;
+  padding-block-start:10px!important;
+  margin-block-start:2px!important;
+  padding-inline:4px 6px!important;
+}
+#page-tasks .add-more :is(.pri-row,.due-row,.dur-row) button{
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+  border-radius:var(--radius-pill)!important;
+  min-height:32px!important;
+  padding:4px 12px!important;
+  font-size:12px!important;
+}
+#page-tasks .add-more :is(.pri-row,.due-row,.dur-row) button.sel{
+  background:var(--color-accent-soft)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:700!important;
+}
+#page-tasks .task-tools{
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:var(--ios-radius)!important;
+  padding:14px!important;
+  gap:12px!important;
+  box-shadow:none!important;
+}
+@media (min-width:1024px){
+  #page-tasks .task-tools{
+    position:sticky;
+    top:24px;
+  }
+}
+#page-tasks .task-tools .search{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:12px!important;
+  padding:5px 10px 5px 5px!important;
+  min-height:40px!important;
+  box-shadow:none!important;
+  transition:box-shadow var(--duration-fast) var(--ease-out),background var(--duration-fast)!important;
+}
+#page-tasks .task-tools .search:focus-within{
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 12%,transparent)!important;
+}
+#page-tasks .task-tools .search .dice{
+  background:transparent!important;
+  border:none!important;
+  color:var(--color-accent-text)!important;
+  min-height:32px!important;
+  border-radius:8px!important;
+  padding:4px 6px!important;
+}
+#page-tasks .task-tools .search .dice:hover{
+  background:var(--surface-elevated)!important;
+}
+#page-tasks .task-tools .cats button{
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+  border-radius:var(--radius-pill)!important;
+  min-height:32px!important;
+  padding:4px 11px!important;
+  font-size:12px!important;
+  box-shadow:none!important;
+}
+#page-tasks .task-tools .cats button.active{
+  background:var(--color-accent-soft)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:700!important;
+}
+#page-tasks .task-tools .filters{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:12px!important;
+  padding:3px!important;
+  gap:2px!important;
+}
+#page-tasks .task-tools .filters button{
+  border-radius:9px!important;
+  color:var(--color-text-secondary)!important;
+  font-weight:500!important;
+  min-height:34px!important;
+  background:transparent!important;
+}
+#page-tasks .task-tools .filters button.active{
+  background:var(--surface-elevated)!important;
+  color:var(--color-text-primary)!important;
+  font-weight:700!important;
+  box-shadow:0 1px 2px color-mix(in srgb,var(--color-text-primary) 7%,transparent)!important;
+}
+/* Authentic iOS Reminders Inset Grouped List */
+#page-tasks .tasks{
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:var(--ios-radius)!important;
+  overflow:hidden!important;
+  gap:0!important;
+  padding:0!important;
+  box-shadow:none!important;
+}
+#page-tasks .tasks:empty{display:none!important}
+#page-tasks .tasks:has(.task.menu-open,.task-menu:not([hidden])){
+  overflow:visible!important;
+}
+#page-tasks .tasks>.task{
+  margin:0!important;
+  border-radius:0!important;
+  border:none!important;
+  border-block-end:1px solid var(--ios-sep)!important;
+  background:transparent!important;
+  padding:13px 16px!important;
+  box-shadow:none!important;
+  row-gap:6px!important;
+  column-gap:10px!important;
+  transform:none!important;
+  animation:none!important;
+  transition:background-color var(--duration-fast) var(--ease-out),opacity var(--duration-base)!important;
+}
+#page-tasks .tasks>.task::before{
+  display:none!important;
+}
+#page-tasks .tasks>.task:hover{
+  background:color-mix(in srgb,var(--color-text-primary) 2.5%,transparent)!important;
+  transform:none!important;
+  box-shadow:none!important;
+}
+#page-tasks .tasks>.task.done{
+  background:transparent!important;
+  opacity:.72;
+}
+#page-tasks .tasks>.task .check{
+  width:22px!important;
+  height:22px!important;
+  border-radius:50%!important;
+  border:1.75px solid var(--pr,var(--color-border-strong))!important;
+  background:transparent!important;
+}
+#page-tasks .tasks>.task.done .check{
+  background:var(--color-success)!important;
+  border-color:var(--color-success)!important;
+}
+#page-tasks .tasks>.task .title{
+  font-size:14.5px!important;
+  font-weight:500!important;
+  line-height:1.5!important;
+}
+#page-tasks .tasks>.task.done .title{
+  color:var(--color-text-muted)!important;
+  font-weight:400!important;
+  text-decoration-color:color-mix(in srgb,var(--color-text-muted) 62%,transparent)!important;
+}
+#page-tasks .tasks>.task .grip{
+  width:16px;
+  opacity:.32;
+}
+#page-tasks .tasks>.task:hover .grip{
+  opacity:.65;
+}
+#page-tasks .tasks>.task .pri-dot{
+  margin-inline-start:32px!important;
+  opacity:.72;
+}
+#page-tasks .tasks>.task :is(.cat-tag,.due-chip,.dur-chip,.span-chip,.repeat-chip,.sub-chip){
+  border:none!important;
+  font-size:11px!important;
+  min-height:22px!important;
+  padding:2px 8px!important;
+}
+#page-tasks .tasks>.task :is(.due-chip.none,.dur-chip.none){
+  border:1px solid var(--ios-sep)!important;
+  background:transparent!important;
+  color:var(--color-text-muted)!important;
+}
+@media (hover:hover){
+  #page-tasks .tasks>.task :is(.due-chip.none,.dur-chip.none){
+    display:none!important;
+  }
+  #page-tasks .tasks>.task:hover :is(.due-chip.none,.dur-chip.none),
+  #page-tasks .tasks>.task:focus-within :is(.due-chip.none,.dur-chip.none){
+    display:inline-flex!important;
+    opacity:1!important;
+  }
+}
+#page-tasks .tasks>.task .course-chip{
+  border:none!important;
+  font-size:11px!important;
+  min-height:22px!important;
+  padding:2px 8px!important;
+}
+#page-tasks .tasks>.task :is(.task-more-btn,.focus-btn,.bell-btn,.del){
+  width:30px!important;
+  height:30px!important;
+  border-radius:8px!important;
+}
+#page-tasks .tasks>.task :is(.task-more-btn,.focus-btn,.bell-btn,.del):hover{
+  background:var(--chip-bg)!important;
+}
+#page-tasks .list-footer{
+  padding:6px 4px 0!important;
+  font-size:12px!important;
+  color:var(--color-text-muted)!important;
+}
+#page-tasks .empty{
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:var(--ios-radius)!important;
+  padding:36px 20px!important;
+  font-family:var(--font-ui)!important;
+  font-size:14.5px!important;
+  font-weight:600!important;
+  color:var(--color-text-secondary)!important;
+}
+@media (max-width:1023px){
+  #page-tasks .cats{
+    padding-inline:2px;
+    scroll-padding-inline:6px;
+  }
+  #page-tasks .task-tools{
+    padding:12px!important;
+    border-radius:16px!important;
+  }
+  #page-tasks .tasks>.task{
+    padding:12px 14px!important;
+  }
+  #page-tasks .tasks>.task .pri-dot{
+    margin-inline-start:26px!important;
+  }
+}
+
+/* 7C. Focus — Apple Clock / Mindfulness Minimalist Redesign */
+@media (min-width:1024px){
+  body:not(.focus-immersive) #page-focus .app{
+    align-items:start!important;
+  }
+}
+#page-focus .app-focus{
+  overflow-x:clip;
+}
+#page-focus .scenes{
+  overflow:hidden!important;
+  contain:strict!important;
+}
+#page-focus:not(.scene-rain) .scene-rain,
+#page-focus:not(.scene-sea) .scene-sea,
+#page-focus:not(.scene-forest) .scene-forest,
+#page-focus:not(.scene-rain):not(.scene-sea):not(.scene-forest) .scenes{
+  display:none!important;
+}
+#page-focus .focus-page-card{
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:24px!important;
+  padding:34px 26px!important;
+  gap:16px!important;
+  box-shadow:none!important;
+}
+@media (min-width:650px){
+  body.focus-immersive #page-focus .focus-page-card{
+    max-width:540px!important;
+    width:100%!important;
+    margin-inline:auto!important;
+    padding:36px 32px!important;
+  }
+}
+#page-focus .focus-char{
+  width:64px!important;
+  height:64px!important;
+}
+#page-focus .focus-char .qorqori{
+  width:64px!important;
+  height:64px!important;
+}
+#page-focus .focus-ring{
+  width:214px!important;
+  height:214px!important;
+  background:conic-gradient(var(--color-accent) calc(var(--fp)*1%),var(--ios-sep) 0)!important;
+}
+#page-focus .focus-inner{
+  width:200px!important;
+  height:200px!important;
+  background:var(--surface-elevated)!important;
+}
+#page-focus .focus-time{
+  font-family:var(--font-ui)!important;
+  font-size:clamp(2.25rem,5vw,2.75rem)!important;
+  font-weight:700!important;
+  color:var(--color-text-primary)!important;
+  font-variant-numeric:tabular-nums!important;
+}
+@media (max-width:480px){
+  body.focus-immersive #page-focus .focus-ring{
+    width:min(176px,46dvh)!important;
+    height:min(176px,46dvh)!important;
+  }
+  body.focus-immersive #page-focus .focus-inner{
+    width:calc(min(176px,46dvh) - 12px)!important;
+    height:calc(min(176px,46dvh) - 12px)!important;
+  }
+  body.focus-immersive #page-focus .focus-time{
+    font-size:min(34px,9dvh)!important;
+  }
+}
+#page-focus .focus-state{
+  font-size:12.5px!important;
+  color:var(--color-text-muted)!important;
+  margin-top:2px!important;
+}
+#page-focus .focus-task{
+  font-size:13.5px!important;
+  color:var(--color-text-secondary)!important;
+  margin-bottom:4px!important;
+}
+#page-focus .pickbook{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:14px!important;
+  box-shadow:none!important;
+  padding:4px 14px!important;
+}
+#page-focus .pickbook::before{display:none!important}
+#page-focus .pickbook-head{
+  min-height:42px!important;
+  border:none!important;
+}
+#page-focus .pickbook-search input{
+  border-bottom:1px solid var(--ios-sep)!important;
+  font-size:14px!important;
+}
+#page-focus .focus-presets{
+  gap:6px!important;
+  margin-top:4px!important;
+}
+@media (max-width:649px){
+  #page-focus .focus-presets{
+    gap:4px!important;
+    width:100%!important;
+    flex-wrap:nowrap!important;
+    justify-content:space-between!important;
+  }
+  #page-focus .focus-presets button{
+    flex:1 1 auto!important;
+    min-width:0!important;
+    min-height:36px!important;
+    padding:6px 4px!important;
+    font-size:11px!important;
+    white-space:nowrap!important;
+  }
+}
+#page-focus .focus-presets button{
+  min-height:38px!important;
+  padding:6px 14px!important;
+  background:var(--chip-bg)!important;
+  border:none!important;
+  color:var(--color-text-secondary)!important;
+  font-size:13px!important;
+  font-weight:500!important;
+  border-radius:var(--radius-pill)!important;
+}
+#page-focus .focus-presets button:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-focus .focus-presets button.sel{
+  background:var(--color-accent-soft)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:700!important;
+}
+#page-focus .focus-presets input{
+  min-height:38px!important;
+  width:64px!important;
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:var(--radius-pill)!important;
+  color:var(--color-text-primary)!important;
+  font-size:13px!important;
+}
+#page-focus .focus-presets input:focus{
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 16%,transparent)!important;
+}
+#page-focus .focus-book-select{
+  border:none!important;
+  background:var(--chip-bg)!important;
+  min-height:38px!important;
+  font-size:12.5px!important;
+}
+#page-focus .focus-page-actions{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:8px;
+  width:100%;
+}
+#page-focus .focus-page-actions .go{
+  flex:0 0 auto!important;
+  border-radius:var(--radius-pill)!important;
+  min-height:44px!important;
+  padding-inline:30px!important;
+  font-weight:700!important;
+  font-size:14px!important;
+  border:none!important;
+  box-shadow:none!important;
+}
+#page-focus #sessionFinish{
+  flex:0 0 auto!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+  font-weight:600!important;
+}
+#page-focus #sessionFinish:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+@media (min-width:650px){
+  #page-focus .focus-page-actions .go{
+    width:auto!important;
+    min-width:168px!important;
+  }
+  #page-focus #startFocusBtn,
+  #page-focus .focus-page-actions .go:only-child{
+    min-width:220px!important;
+  }
+}
+@media (max-width:649px){
+  #page-focus .focus-page-actions .go:only-child{
+    width:100%!important;
+  }
+}
+#page-focus .focus-page-actions :is(.ghost,.focus-zen-toggle,.focus-sound-toggle){
+  border-radius:var(--radius-pill)!important;
+  min-height:40px!important;
+  padding-inline:18px!important;
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+  font-size:13px!important;
+  font-weight:600!important;
+}
+#page-focus .focus-page-actions :is(.ghost,.focus-zen-toggle,.focus-sound-toggle):hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-focus .focus-studio :is(.vibe-card,.primary-disclosure){
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:var(--ios-radius)!important;
+  box-shadow:none!important;
+}
+#page-focus .focus-today-card{
+  padding:18px 20px!important;
+  gap:12px!important;
+}
+#page-focus .focus-today-card .vibe-head strong{
+  font-family:var(--font-ui)!important;
+  font-size:13.5px!important;
+  font-weight:700!important;
+  color:var(--color-text-secondary)!important;
+}
+#page-focus .focus-today-badge{
+  background:transparent!important;
+  padding:0!important;
+  color:var(--color-accent-text)!important;
+  font-size:12px!important;
+  font-weight:600!important;
+}
+#page-focus .focus-today-stats{
+  gap:0!important;
+}
+#page-focus .ft-stat{
+  background:transparent!important;
+  border:none!important;
+  border-radius:0!important;
+  padding:6px 10px!important;
+}
+#page-focus .ft-stat + .ft-stat{
+  border-inline-start:1px solid var(--ios-sep)!important;
+}
+#page-focus .ft-stat b{
+  font-family:var(--font-ui)!important;
+  font-size:26px!important;
+  font-weight:700!important;
+  color:var(--color-text-primary)!important;
+}
+#page-focus .ft-stat span{
+  font-size:12px!important;
+  color:var(--color-text-muted)!important;
+}
+#page-focus .focus-studio .primary-disclosure>.vibe-card{
+  border:none!important;
+  border-radius:0!important;
+  padding:18px 20px!important;
+}
+#page-focus .focus-studio .primary-disclosure>.vibe-card + .vibe-card{
+  border-block-start:1px solid var(--ios-sep)!important;
+}
+#page-focus .focus-studio .vibe-head strong{
+  font-family:var(--font-ui)!important;
+  font-size:13.5px!important;
+  font-weight:700!important;
+  color:var(--color-text-secondary)!important;
+}
+#page-focus .add-music{
+  border:none!important;
+  background:transparent!important;
+  color:var(--color-accent-text)!important;
+  padding:2px 4px!important;
+  font-size:12.5px!important;
+  font-weight:600!important;
+}
+#page-focus .scene-chips{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;
+}
+#page-focus .scene-chips button{
+  justify-content:center!important;
+  min-height:42px!important;
+  padding:6px 10px!important;
+  border-radius:12px!important;
+  background:var(--chip-bg)!important;
+  border:none!important;
+  color:var(--color-text-secondary)!important;
+  font-size:13px!important;
+  font-weight:500!important;
+}
+#page-focus .scene-chips button:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-focus .scene-chips button.sel{
+  background:var(--color-accent-soft)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:700!important;
+}
+#page-focus .vol-row{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:14px!important;
+  margin-block-start:12px!important;
+  padding-block-start:12px!important;
+  border-block-start:1px solid var(--ios-sep)!important;
+}
+#page-focus .vol{
+  min-width:0!important;
+  font-size:12px!important;
+  color:var(--color-text-muted)!important;
+}
+#page-focus .amb-mixer{
+  gap:6px!important;
+  margin-block-start:12px!important;
+  padding-block-start:12px!important;
+  border-block-start:1px solid var(--ios-sep)!important;
+}
+#page-focus .amb-ch-mute{
+  min-height:32px!important;
+  padding-inline:12px!important;
+  background:var(--chip-bg)!important;
+  border:none!important;
+  color:var(--color-text-secondary)!important;
+  font-size:12px!important;
+  font-weight:500!important;
+}
+#page-focus .amb-ch-mute.on{
+  background:var(--color-accent-soft)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:600!important;
+}
+#page-focus .focus-zen-overlay{
+  background:var(--surface-canvas)!important;
+}
+#page-focus .focus-zen-time{
+  font-family:var(--font-ui)!important;
+  font-weight:700!important;
+  color:var(--color-text-primary)!important;
+}
+
+/* 7D. Calendar — Apple Calendar Minimalist Redesign */
+#page-calendar .app{gap:18px!important}
+#page-calendar :is(.pcal-wrap,.wk-panel,.pcal-month){
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:22px!important;
+  box-shadow:none!important;
+}
+#page-calendar .pcal-dow{
+  border-radius:12px!important;
+  background:transparent!important;
+}
+#page-calendar .pcal-dow span{
+  letter-spacing:0!important;
+  font-size:11.5px!important;
+  color:var(--color-text-muted)!important;
+}
+#page-calendar .pcal-today-btn{
+  border-radius:var(--radius-pill)!important;
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:600!important;
+}
+#page-calendar .wk-span-toggle{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  color:var(--color-text-secondary)!important;
+  min-height:36px!important;
+  padding:6px 14px!important;
+  border-radius:var(--radius-pill)!important;
+  font-weight:600!important;
+}
+#page-calendar .wk-span-toggle:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-calendar .wk-add{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:14px!important;
+}
+#page-calendar .wk-row{
+  background:transparent!important;
+  border:none!important;
+  border-block-end:1px solid var(--ios-sep)!important;
+  border-radius:0!important;
+}
+#page-calendar .wk-row:last-child{
+  border-block-end:none!important;
+}
+
+/* 7E. Library — Apple Books Minimalist Redesign */
+#page-library .app{
+  gap:18px!important;
+}
+#page-library .import-btn{
+  min-height:38px!important;
+  padding:0 16px!important;
+  border-radius:var(--radius-pill)!important;
+  font-size:13px!important;
+  font-weight:600!important;
+  box-shadow:none!important;
+  border:none!important;
+}
+#page-library :is(.lastread,.book-card,#shelfEmpty){
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:20px!important;
+  box-shadow:none!important;
+}
+#page-library .lastread{
+  padding:18px 20px!important;
+}
+#page-library .lastread::before{
+  display:none!important;
+}
+#page-library .lib-stats-strip{
+  --sheet-rule:none;
+  --sheet-paper:var(--surface-elevated);
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:20px!important;
+  box-shadow:none!important;
+  padding:14px 10px!important;
+  gap:0!important;
+}
+#page-library .lib-stats-strip::before,
+#page-library .lib-stats-strip::after{
+  display:none!important;
+}
+#page-library .lib-stat-item{
+  background:transparent!important;
+  border:none!important;
+  border-radius:0!important;
+  padding:6px 10px!important;
+}
+#page-library .lib-stat-item:not(:first-child){
+  border-inline-start:1px solid var(--ios-sep)!important;
+}
+#page-library .lib-stat-num{
+  font-family:var(--font-ui)!important;
+  font-size:21px!important;
+  font-weight:700!important;
+  color:var(--color-text-primary)!important;
+  font-variant-numeric:tabular-nums;
+}
+#page-library .lib-stat-label{
+  color:var(--color-text-muted)!important;
+  font-size:11.5px!important;
+  font-weight:500!important;
+}
+#page-library .shelf-bar{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:14px!important;
+  box-shadow:none!important;
+  min-height:42px!important;
+  padding-inline:12px 8px!important;
+  transition:box-shadow var(--duration-fast) var(--ease-out)!important;
+}
+#page-library .shelf-bar:focus-within{
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 12%,transparent)!important;
+}
+#page-library .shelf-sort-wrap .sm-btn{
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:10px!important;
+}
+#page-library .s-filter-chip{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  color:var(--color-text-secondary)!important;
+  height:34px!important;
+  min-height:34px!important;
+  padding-inline:14px!important;
+  font-size:12.5px!important;
+  font-weight:500!important;
+}
+#page-library .s-filter-chip:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-library .s-filter-chip.on{
+  background:var(--color-accent-soft)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:700!important;
+}
+#page-library .header-search-btn{
+  inline-size:38px!important;
+  block-size:38px!important;
+  width:38px!important;
+  height:38px!important;
+  border-radius:50%!important;
+  border:none!important;
+  background:transparent!important;
+  color:var(--color-text-secondary)!important;
+  box-shadow:none!important;
+  padding:0!important;
+}
+#page-library .header-search-btn:hover{
+  background:var(--chip-bg)!important;
+  color:var(--color-text-primary)!important;
+}
+#page-library .shelf-head{
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  width:100%!important;
+  padding-inline:4px;
+  margin-block:4px 10px!important;
+}
+#page-library .shelf-head strong{
+  font-family:var(--font-ui)!important;
+  font-size:13.5px!important;
+  font-weight:700!important;
+  color:var(--color-text-secondary)!important;
+  margin:0!important;
+}
+#page-library .shelf-head span,
+#page-library #shelfCount{
+  background:transparent!important;
+  border:none!important;
+  padding:0!important;
+  margin:0!important;
+  font-size:12.5px!important;
+  font-weight:500!important;
+  color:var(--color-text-muted)!important;
+  font-variant-numeric:tabular-nums;
+}
+#page-library .book-card{
+  transition:border-color var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out)!important;
+}
+#page-library .book-card:hover{
+  border-color:color-mix(in srgb,var(--color-accent) 28%,transparent)!important;
+}
+#page-library #shelfEmpty{
+  padding:42px 24px!important;
+}
+#page-library .empty-cta,
+#page-library .lr-btn,
+#page-library .b-go{
+  border-radius:var(--radius-pill)!important;
+  box-shadow:none!important;
+  border:none!important;
+  font-weight:600!important;
+}
+#page-library .shelf-note{
+  font-size:12px!important;
+  color:var(--color-text-muted)!important;
+  line-height:1.75!important;
+  padding-inline:4px;
+}
+
+/* 7F. Inbox & Upcoming — dedicated styles live in css/taskviews.css */
+
+/* ── 8. Remaining Pages & Panels — Apple Minimalist Redesign ── */
+
+/* Kill stray decorative dashes before section headings across Apple-minimal pages */
+:is(#page-calendar,#page-profile,#page-settings,#page-stats,#page-journal,#page-study) :is(.vibe-head strong,.sec-head h2)::before{
+  display:none!important;
+}
+/* 8A. Settings — Apple Settings Inset Grouped */
+#page-settings .app{gap:18px!important}
+#page-settings .settings-tabs{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:14px!important;
+  padding:3px!important;
+  box-shadow:none!important;
+}
+#page-settings .settings-tab{
+  border-radius:11px!important;
+  min-height:36px!important;
+  font-size:13px!important;
+  font-weight:500!important;
+  color:var(--color-text-secondary)!important;
+}
+#page-settings .settings-tab[aria-selected="true"],
+#page-settings .settings-tab.sel{
+  background:var(--surface-elevated)!important;
+  color:var(--color-text-primary)!important;
+  font-weight:700!important;
+  box-shadow:0 1px 2px color-mix(in srgb,var(--color-text-primary) 7%,transparent)!important;
+}
+#page-settings .settings-panel :is(.vibe-card,.settings-more){
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:20px!important;
+  box-shadow:none!important;
+}
+#page-settings .settings-panel .vibe-head{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  width:100%!important;
+  text-align:start!important;
+}
+#page-settings .settings-panel .vibe-head strong{
+  width:100%;
+  font-family:var(--font-ui)!important;
+  font-size:13.5px!important;
+  font-weight:700!important;
+  color:var(--color-text-secondary)!important;
+  justify-content:flex-start!important;
+  text-align:start!important;
+}
+#page-settings .set-item{
+  text-align:start!important;
+}
+#page-settings .settings-panel .settings-btn{
+  border-radius:var(--radius-pill)!important;
+  background:var(--chip-bg)!important;
+  border:none!important;
+  color:var(--color-text-primary)!important;
+  font-weight:600!important;
+  min-height:36px!important;
+}
+#page-settings .settings-panel .settings-btn:hover{
+  background:var(--chip-bg-hover)!important;
+}
+#page-settings .settings-panel .settings-btn-primary{
+  background:var(--color-accent)!important;
+  color:var(--color-text-on-accent)!important;
+}
+#page-settings .settings-panel .settings-btn-primary:hover{
+  background:var(--color-accent-strong)!important;
+}
+#page-settings #bdPick,
+#page-settings .bd-date,
+#page-settings .bd-date:has(#bdDate.empty){
+  min-height:36px!important;
+  min-block-size:36px!important;
+  height:36px!important;
+  block-size:36px!important;
+  padding:0 16px!important;
+  padding-block:0!important;
+  line-height:1!important;
+  width:auto!important;
+  min-width:0!important;
+  border-radius:var(--radius-pill)!important;
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-accent-text)!important;
+  font-size:12.5px!important;
+  font-weight:600!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  white-space:nowrap!important;
+  box-shadow:none!important;
+  aspect-ratio:auto!important;
+}
+#page-settings .bd-date:hover,
+#page-settings .bd-date:has(#bdDate.empty):hover{
+  background:var(--chip-bg-hover)!important;
+}
+html[data-mode="dark"] #page-settings .settings-tab[aria-selected="true"],
+html[data-mode="dark"] #page-settings .settings-tab.sel,
+html[data-mode="dark"] #page-stats .stat-range-btn.sel,
+html[data-mode="dark"] #page-study .study-seg-btn.is-active,
+html[data-mode="dark"] .proj-view-tab.active{
+  background:color-mix(in srgb,var(--color-text-primary) 11%,var(--surface-elevated))!important;
+}
+
+/* 8B. Profile & Achievements — Apple ID / Fitness Summary */
+#page-profile .app{gap:18px!important}
+#page-profile :is(.profile-card,.char-card,.entry-card,.achv-rank,.achv-tabs,.achv-item,.achv-near-card){
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:20px!important;
+  box-shadow:none!important;
+}
+#page-profile .profile-passport-stats{
+  gap:0!important;
+}
+#page-profile .pp-stat{
+  background:transparent!important;
+  border:none!important;
+  border-radius:0!important;
+  padding:8px 10px!important;
+}
+#page-profile .pp-stat + .pp-stat{
+  border-inline-start:1px solid var(--ios-sep)!important;
+}
+#page-profile .pp-stat b{
+  font-family:var(--font-ui)!important;
+  font-variant-numeric:tabular-nums;
+}
+#page-profile .badge{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:14px!important;
+}
+#page-profile .badge.unlocked{
+  background:var(--color-accent-soft)!important;
+}
+#page-profile .achv-tab{
+  border:none!important;
+  background:transparent!important;
+}
+#page-profile .achv-tab.sel{
+  background:var(--color-accent-soft)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:700!important;
+}
+#page-profile .profile-doors .entry-card{
+  border-radius:20px!important;
+  padding:18px 20px!important;
+}
+#page-profile .char-card{
+  justify-content:flex-start!important;
+  gap:14px!important;
+}
+#page-profile .settings-btn{
+  border:none!important;
+  border-radius:var(--radius-pill)!important;
+  background:var(--chip-bg)!important;
+}
+
+/* 8C. Stats — Apple Health / Screen Time */
+@media (min-width:1024px){
+  #page-stats .app{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:16px!important;
+    align-items:stretch!important;
+  }
+  #page-stats .app>*{
+    grid-column:1 / -1!important;
+    min-inline-size:0!important;
+  }
+  #page-stats .app>:is(.progress-card,.week-card){
+    grid-column:auto!important;
+    height:100%;
+  }
+}
+#page-stats .stat-range{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:14px!important;
+  padding:3px!important;
+  box-shadow:none!important;
+}
+#page-stats .stat-range-btn{
+  border-radius:11px!important;
+  font-size:13px!important;
+  font-weight:500!important;
+  color:var(--color-text-secondary)!important;
+}
+#page-stats .stat-range-btn.sel{
+  background:var(--surface-elevated)!important;
+  color:var(--color-text-primary)!important;
+  font-weight:700!important;
+  box-shadow:0 1px 2px color-mix(in srgb,var(--color-text-primary) 7%,transparent)!important;
+}
+#page-stats .stats-share{
+  border:var(--ios-hairline)!important;
+  border-radius:16px!important;
+  background:var(--surface-elevated)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:600!important;
+  box-shadow:none!important;
+}
+#page-stats :is(.progress-card,.week-card,.stat-chip,.stat-section,.stat-more){
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:20px!important;
+  box-shadow:none!important;
+}
+#page-stats .progress-card{
+  --sheet-rule:none;
+  --sheet-paper:var(--surface-elevated);
+}
+#page-stats .progress-card::before,
+#page-stats .progress-card::after{
+  display:none!important;
+}
+@media (min-width:650px){
+  #page-stats .stat-head{
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    gap:12px!important;
+  }
+  #page-stats .stat-head>*:last-child:nth-child(odd){
+    grid-column:auto!important;
+  }
+}
+
+/* 8D. Journal — Apple Journal */
+#page-journal .app{gap:18px!important}
+@media (min-width:1024px){
+  #page-journal .app{
+    display:grid!important;
+    grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)!important;
+    gap:20px!important;
+    align-items:start!important;
+  }
+  #page-journal .app>*{
+    grid-column:1 / -1!important;
+    min-inline-size:0!important;
+  }
+  #page-journal .app>.journal-composer{
+    grid-column:1!important;
+    position:sticky;
+    top:24px;
+  }
+  #page-journal .app>.journal-archive-sec{
+    grid-column:2!important;
+  }
+}
+#page-journal :is(.journal-composer,.journal-capsule,.jt-card,.jt-empty){
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:22px!important;
+  box-shadow:none!important;
+}
+#page-journal .journal-composer{
+  --sheet-rule:none;
+  --sheet-paper:var(--surface-elevated);
+}
+#page-journal .journal-composer::before,
+#page-journal .journal-composer::after{
+  display:none!important;
+}
+#page-journal :is(.journal-textarea,.journal-search-input,.journal-mood-select){
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:14px!important;
+}
+#page-journal :is(.jm-face-btn,.journal-filter-chip,.journal-photo-add,.journal-prompt-toggle){
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:var(--radius-pill)!important;
+}
+#page-journal :is(.jm-face-btn.is-active,.journal-filter-chip.is-active,.journal-prompt-toggle[aria-expanded="true"]){
+  background:var(--color-accent-soft)!important;
+  color:var(--color-accent-text)!important;
+  font-weight:700!important;
+}
+
+/* 8E. Study — Apple Education / Schedule */
+#page-study .app{gap:18px!important}
+#page-study :is(.study-courses-empty,.study-course-card,.study-exam-card,.study-timetable-wrap,.study-slots-bar,.study-class-row,.study-next-banner){
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:20px!important;
+  box-shadow:none!important;
+}
+#page-study :is(.study-course-card,.study-exam-card){
+  border-inline-start:3.5px solid var(--course-c)!important;
+}
+#page-study .study-seg{
+  background:var(--chip-bg)!important;
+  border:none!important;
+  border-radius:14px!important;
+  padding:3px!important;
+}
+#page-study .study-seg-btn{
+  border-radius:11px!important;
+  font-weight:500!important;
+}
+#page-study .study-seg-btn.is-active{
+  background:var(--surface-elevated)!important;
+  color:var(--color-text-primary)!important;
+  font-weight:700!important;
+  box-shadow:0 1px 2px color-mix(in srgb,var(--color-text-primary) 7%,transparent)!important;
+}
+
+/* 8F. Projects Hub — shared dashed-pill reset (dedicated styles live in css/projects.css) */
+.project-hub .ui-pill-dashed,
+.page-editor .ui-pill-dashed,
+.task-view-panel .ui-pill-dashed,
+.ui-pill-dashed{
+  border-radius:var(--radius-pill)!important;
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+  min-height:36px!important;
+  padding-inline:14px!important;
+  font-weight:600!important;
+  box-shadow:none!important;
+}
+.project-hub .ui-pill-dashed:hover,
+.page-editor .ui-pill-dashed:hover,
+.task-view-panel .ui-pill-dashed:hover,
+.ui-pill-dashed:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+
+/* 8G. Block Pages Editor — Apple Notes Minimal Sheet */
+@media (max-width:1023px){
+  .page-editor{
+    padding:16px 14px calc(94px + var(--sab))!important;
+  }
+}
+.pe-inner{
+  background:var(--surface-elevated)!important;
+  border:var(--ios-hairline)!important;
+  border-radius:24px!important;
+  box-shadow:none!important;
+}
+.pe-top{
+  border-block-end:1px solid var(--ios-sep)!important;
+}
+.page-editor .ui-dashed-pill{
+  border:none!important;
+  background:var(--chip-bg)!important;
+  color:var(--color-text-secondary)!important;
+  border-radius:var(--radius-pill)!important;
+  min-height:34px!important;
+  padding-inline:12px!important;
+  font-weight:600!important;
+}
+.page-editor .ui-dashed-pill:hover{
+  background:var(--chip-bg-hover)!important;
+  color:var(--color-text-primary)!important;
+}
+.pe-divider{
+  border-block-start:1px solid var(--ios-sep)!important;
+}
+.pe-proj-sel{
+  border:none!important;
+  border-radius:var(--radius-pill)!important;
+  background:var(--chip-bg)!important;
+  padding-inline:12px!important;
+}
+.pe-title{
+  font-family:var(--font-ui)!important;
+  font-weight:800!important;
+}
+.pe-block[data-type="callout"],
+.pe-block[data-type="code"]{
+  border:var(--ios-hairline)!important;
+  border-radius:14px!important;
+}
+
+/* Small phone safety (360px) */
+@media (max-width:375px){
+  #page-today .app{padding-inline:12px!important}
+  #page-today .header-week button{min-height:44px!important;font-size:10.5px!important}
+  #page-today .frog-strip{padding:10px 11px!important}
+  #page-today .frog-strip .frog-start{padding:0 11px!important;font-size:12px!important}
+}
+
+/* Reduced motion safety */
+html[data-motion="reduced"] :is(.theme-btn,.rail-search-btn,.side-rail .nav-tab,.bottom-nav .nav-tab,.more-sheet .more-item,#page-today .header-week button,.proj-nav-item,.tv-nav-btn,.pg-nav-item,.proj-prog-track i){
+  transition:none!important;
+  transform:none!important;
+}
+@media (prefers-reduced-motion:reduce){
+  :is(.theme-btn,.rail-search-btn,.side-rail .nav-tab,.bottom-nav .nav-tab,.more-sheet .more-item,#page-today .header-week button,.proj-nav-item,.tv-nav-btn,.pg-nav-item,.proj-prog-track i){
+    transition:none!important;
+    transform:none!important;
+  }
+}

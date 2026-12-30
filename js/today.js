@@ -17,10 +17,27 @@ import { buildDecisionContext } from './decisioncontext.js';
 import { getRecommendation, reasonForTask, energyFromMood, ALL_DONE_REASON } from './decision.js';
 import { parseQuickAdd, renderQuickAddPreview, stripQuickAddToken } from './quickadd.js';
 import { dateToJalali } from './jalali.js';
-import { occasionsOf } from './calendarmodel.js';
 import { loadBirthday, loadName } from './store.js';
+
+let occasionsOfFn = null;
+let occasionsPromise = null;
+let occasionSeq = 0;
+function loadOccasionsOf() {
+  if (occasionsOfFn) return Promise.resolve(occasionsOfFn);
+  if (!occasionsPromise) {
+    occasionsPromise = import('./calendarmodel.js')
+      .then(mod => {
+        occasionsOfFn = mod.occasionsOf;
+        return occasionsOfFn;
+      })
+      .catch(() => null);
+  }
+  return occasionsPromise;
+}
 import { birthdayKey, birthdayAge, showBirthdayCard } from './birthday.js';
 import { initJournal, renderJournal } from './journal.js';
+import { markFieldError, clearFieldError } from './formui.js';
+import { openInspector, openTaskView } from './taskviews-ui.js';
 
 const DAY = 864e5;
 /* Priority is meaning, not decoration: the three dots read from the palette's
@@ -29,7 +46,8 @@ const DAY = 864e5;
 const PRI_COLORS = { high: 'var(--color-danger)', mid: 'var(--color-warning)', low: 'var(--color-success)' };
 const LIST_CAP = 6;
 
-const dueDiff = due => Math.round((new Date(due + 'T00:00:00') - startOfToday()) / DAY);
+const dueDiffAt = (due, todayStart) => Math.round((new Date(due + 'T00:00:00') - todayStart) / DAY);
+const dueDiff = due => dueDiffAt(due, startOfToday());
 
 /* ── Recommendation («الان چی کار کنیم؟») ──
    The Decision Engine picks the primary task; users can skip it, which
@@ -48,19 +66,26 @@ let shownRecId = null;       // currently displayed recommendation (alternatives
    deadline at all (nothing has been scheduled, so the desk is where it lives), or
    a deadline that has arrived, is today, or is tomorrow. */
 const TODAY_HORIZON = 1;
-const isTodayPending = t => {
+const isTodayPendingAt = (t, todayStart, todayK) => {
   if (!t || t.done || t.deletedAt) return false;
-  const diff = t.dueDate ? dueDiff(t.dueDate) : null;
+  const diff = t.dueDate ? dueDiffAt(t.dueDate, todayStart) : null;
   if (t.p === 'high') return diff === null || diff <= TODAY_HORIZON;
   if (t.dueDate) return diff <= 0;
-  return !!t.created && dayKey(new Date(t.created)) === dayKey(new Date());
+  return !!t.created && dayKey(new Date(t.created)) === todayK;
 };
-const isDoneToday = t => !!t && !t.deletedAt && !!t.done && !!t.doneAt && dayKey(new Date(t.doneAt)) === dayKey(new Date());
-export const todayPending = () => state.tasks.filter(isTodayPending);
-export const todayDone = () => state.tasks.filter(isDoneToday);
+const isDoneTodayAt = (t, todayK) => !!t && !t.deletedAt && !!t.done && !!t.doneAt && dayKey(new Date(t.doneAt)) === todayK;
+export const todayPending = () => {
+  const todayStart = startOfToday();
+  const todayK = dayKey(todayStart);
+  return state.tasks.filter(t => isTodayPendingAt(t, todayStart, todayK));
+};
+export const todayDone = () => {
+  const todayK = dayKey(new Date());
+  return state.tasks.filter(t => isDoneTodayAt(t, todayK));
+};
 
 /* ── Header: greeting, date, summary ── */
-function renderHeader() {
+function renderHeader(cachedPending, cachedDone) {
   const bday = loadBirthday();
   const isBday = Boolean(bday && birthdayKey(new Date(), bday));
   const greet = $('#todayGreet');
@@ -88,6 +113,31 @@ function renderHeader() {
     }
   }
   const date = $('#todayDate');
+  const strip = $('#headerWeek');
+  const now = new Date();
+  const key = dayKey(now);
+  if (strip && strip.dataset.day !== key) {
+    const currentIndex = (now.getDay() + 1) % 7;
+    const names = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+    const cells = names.map((name, index) => {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + index - currentIndex, 12);
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.dataset.date = dayKey(day);
+      const label = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' }).format(day);
+      cell.setAttribute('aria-label', 'باز کردن برنامهٔ ' + label);
+      cell.title = 'برنامهٔ ' + label;
+      if (index === currentIndex) cell.setAttribute('aria-current', 'date');
+      const number = document.createElement('strong');
+      number.textContent = faNum(dateToJalali(day).jd);
+      cell.textContent = name;
+      cell.appendChild(number);
+      return cell;
+    });
+    strip.textContent = '';
+    cells.forEach(cell => strip.appendChild(cell));
+    strip.dataset.day = key;
+  }
   if (date) date.textContent = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   /* What today holds in the calendar, said in one line under the date. It is
@@ -96,47 +146,73 @@ function renderHeader() {
      placeholder the reader would have to read every morning. */
   const occasion = $('#todayOccasion');
   if (occasion) {
-    const j = dateToJalali(new Date());
-    const list = occasionsOf(j.jy, j.jm, j.jd);
-    const first = list[0];
-    if (isBday) {
-      occasion.hidden = false;
-      occasion.textContent = first
-        ? `امروز: تولد شما مبارک! · ${first.title}`
-        : 'امروز: تولد شما مبارک!';
-      occasion.classList?.add('is-birthday');
-      occasion.setAttribute?.('role', 'button');
-      occasion.setAttribute?.('tabindex', '0');
-      occasion.setAttribute?.('aria-label', 'مناسبت روز تولد — برای مشاهده کارت تبریک کلیک کنید');
+    const paintOccasion = fn => {
+      const j = dateToJalali(new Date());
+      const list = fn ? fn(j.jy, j.jm, j.jd) : [];
+      const first = list[0];
+      if (isBday) {
+        occasion.hidden = false;
+        occasion.textContent = first
+          ? `امروز: تولد شما مبارک! · ${first.title}`
+          : 'امروز: تولد شما مبارک!';
+        occasion.classList?.add('is-birthday');
+        occasion.setAttribute?.('role', 'button');
+        occasion.setAttribute?.('tabindex', '0');
+        occasion.setAttribute?.('aria-label', 'مناسبت روز تولد — برای مشاهده کارت تبریک کلیک کنید');
+      } else {
+        occasion.hidden = !first;
+        occasion.textContent = first
+          ? (list.length > 1
+              ? `امروز: ${first.title} و ${faNum(list.length - 1)} مناسبت دیگه`
+              : `امروز: ${first.title}`)
+          : '';
+        occasion.classList?.remove('is-birthday');
+        occasion.removeAttribute?.('role');
+        occasion.removeAttribute?.('tabindex');
+        occasion.removeAttribute?.('aria-label');
+      }
+    };
+    const seq = ++occasionSeq;
+    if (occasionsOfFn) {
+      paintOccasion(occasionsOfFn);
     } else {
-      occasion.hidden = !first;
-      occasion.textContent = first
-        ? (list.length > 1
-            ? `امروز: ${first.title} و ${faNum(list.length - 1)} مناسبت دیگه`
-            : `امروز: ${first.title}`)
-        : '';
-      occasion.classList?.remove('is-birthday');
-      occasion.removeAttribute?.('role');
-      occasion.removeAttribute?.('tabindex');
-      occasion.removeAttribute?.('aria-label');
+      paintOccasion(null);
+      loadOccasionsOf().then(fn => { if (fn && seq === occasionSeq) paintOccasion(fn); });
     }
   }
 
   const summary = $('#todaySummary');
   if (!summary) return;
-  const pending = todayPending(), done = todayDone();
+  const pending = cachedPending ?? todayPending(), done = cachedDone ?? todayDone();
   const n = pending.length, m = done.length;
   if (!n && !m) {
-    summary.textContent = 'برنامه‌ات برای امروز خالیه؛ هر کاری خواستی اضافه کن.';
+    summary.textContent = 'برنامه‌ات برای امروز خالیه';
     return;
   }
+  const todayStart = startOfToday();
   const parts = [];
   if (n) {
-    const casual = pending.some(t => t.p !== 'high' && !(t.dueDate && dueDiff(t.dueDate) < 0));
-    parts.push(`${faNum(n)} ${casual ? 'کار برای امروز' : 'کار مهم'}`);
+    const casual = pending.some(t => t.p !== 'high' && !(t.dueDate && dueDiffAt(t.dueDate, todayStart) < 0));
+    parts.push(`${faNum(n)} ${casual ? 'کار باز' : 'کار مهم'}`);
   }
   if (m) parts.push(`${faNum(m)} انجام شده`);
-  summary.textContent = parts.join(' · ');
+  if (typeof summary.replaceChildren === 'function' && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const nodes = [];
+    parts.forEach((txt, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'ts-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        nodes.push(sep);
+      }
+      const sp = document.createElement('span');
+      sp.textContent = txt;
+      nodes.push(sp);
+    });
+    summary.replaceChildren(...nodes);
+  } else {
+    summary.textContent = parts.join(' — ');
+  }
 }
 
 /* ── Recommendation card (Qorqori companion) ── */
@@ -145,12 +221,13 @@ let heroFrog = null; // task object currently shown
 /* Simple state → expression mapping for Qorqori.
    High priority = determined, progress today = happy,
    all done = celebrating, nothing to do = thinking. */
-function frogExpr() {
+function frogExpr(doneCount) {
+  const hasDone = (doneCount ?? todayDone().length) > 0;
   if (heroFrog) {
     if (heroFrog.p === 'high') return 'determined';
-    return todayDone().length > 0 ? 'happy' : 'default';
+    return hasDone ? 'happy' : 'default';
   }
-  return todayDone().length > 0 ? 'celebrating' : 'thinking';
+  return hasDone ? 'celebrating' : 'thinking';
 }
 
 function recChips(task) {
@@ -207,9 +284,9 @@ let lastFrogSig = '';
    re-render — so a redraw for any other reason stays still, and the first paint
    never hops at someone who only opened the page. */
 let seenDone = null;
-function hopOnProgress() {
+function hopOnProgress(doneCount) {
   const wrap = $('#todayFrog');
-  const n = todayDone().length;
+  const n = doneCount ?? todayDone().length;
   const rose = seenDone !== null && n > seenDone;
   seenDone = n;
   const el = rose && wrap?.querySelector('.frog-emoji');
@@ -218,20 +295,21 @@ function hopOnProgress() {
   requestAnimationFrame(() => el.classList.add('hop'));
 }
 
-function renderFrog(force) {
-  renderFrogInner(force);
-  hopOnProgress();
+function renderFrog(force, doneCount) {
+  renderFrogInner(force, doneCount);
+  hopOnProgress(doneCount);
 }
 
-function renderFrogInner(force) {
+function renderFrogInner(force, doneCount) {
   const wrap = $('#todayFrog');
   if (!wrap) return;
   const rec = currentRec();
   const frog = rec.primary ? getTask(rec.primary.id) : null;
   heroFrog = frog;
   const alts = frog ? rec.alternatives.filter(a => a.id !== frog.id) : [];
+  const expr = frogExpr(doneCount);
   const sig = frog
-    ? ['task', frog.id, frog.text, frog.p || 'mid', frog.dueDate || '', frog.durationMin || '', rec.reason || '', alts.map(a => a.id).join(','), frogExpr()].join('~')
+    ? ['task', frog.id, frog.text, frog.p || 'mid', frog.dueDate || '', frog.durationMin || '', rec.reason || '', alts.map(a => a.id).join(','), expr].join('~')
     : ['none', rec.state, rec.reason || ''].join('~');
   if (!force && sig === lastFrogSig) return;
   lastFrogSig = sig;
@@ -241,53 +319,78 @@ function renderFrogInner(force) {
     const nothing = rec.state === 'empty';
     const kind = allDone ? 'done' : nothing ? 'none' : 'stuck';
     const expr = allDone ? 'celebrating' : 'thinking';
-    const title = allDone ? 'امروز کارت رو جمع کردی.' : 'امروز کاری روی میز نیست.';
+    const title = allDone ? 'همهٔ کارهای امروز تمام شد!' : 'امروز هنوز برنامه‌ای نچیدی.';
     const msg = allDone
       ? (rec.reason || ALL_DONE_REASON)
       : nothing
-        ? 'وقتی کاری اضافه کنی، همین‌جا پیشنهادش رو می‌ذارم.'
+        ? 'وقتی اولین کار را اضافه کنی، پیشنهاد هوشمندش همین‌جا نمایش داده می‌شود.'
         : (rec.reason || ALL_DONE_REASON);
+    const actionsHtml = allDone
+      ? '<div class="frog-empty-actions"><button class="frog-add is-primary" type="button" id="frogWindDownBtn">مرور پایان روز</button></div>'
+      : nothing
+        ? '<div class="frog-empty-actions"><button class="frog-add is-primary" type="button" id="frogAddBtn">افزودن اولین کار</button><button class="frog-add" type="button" id="frogInboxBtn">صندوق ورودی</button></div>'
+        : '';
     wrap.innerHTML = `
       <div class="frog-hero sheet-paper frog-empty frog-empty-${kind}">
-        <span class="frog-emoji" aria-hidden="true">${qorqoriMarkup(expr)}</span>
-        <span class="frog-kicker">الان چی کار کنیم؟</span>
-        <h2 class="frog-empty-title"></h2>
-        <p class="frog-none"></p>
-        ${nothing ? '<button class="frog-add" type="button" id="frogAddBtn">+ افزودن کار</button>' : ''}
+        <div class="frog-empty-head">
+          <span class="frog-emoji frog-avatar" aria-hidden="true">${qorqoriMarkup(expr)}</span>
+          <div class="frog-empty-copy">
+            <span class="frog-kicker">الان چی کار کنیم؟</span>
+            <h2 class="frog-empty-title"></h2>
+            <p class="frog-none"></p>
+          </div>
+        </div>
+        ${actionsHtml}
       </div>`;
     wrap.querySelector('.frog-empty-title').textContent = title;
     wrap.querySelector('.frog-none').textContent = msg;
     return;
   }
-  /* Visual order (Priority 8.4): title → metadata → reason → actions.
-     The task title outranks the reason; the reason stays secondary. */
+
+  /* Redesigned Apple Focus Suggestion Card — keeps class tokens required by
+     tests/birthday.test.mjs while eliminating dead whitespace, raw middle-dots
+     and buried skip controls. */
+  const dl = frog.dueDate ? dueLabel(frog.dueDate) : null;
+  const playSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+  const skipSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+  const clockSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+  const chips = [
+    `<span class="frog-chip-v4 is-pri" style="--fc:${PRI_COLORS[frog.p || 'mid']}"><i aria-hidden="true"></i><span>اولویت ${P_LABEL[frog.p || 'mid']}</span></span>`,
+  ];
+  if (dl?.text) {
+    chips.push(`<span class="frog-chip-v4${dl.cls === 'late' ? ' is-late' : ''}">${dl.text}</span>`);
+  }
+  const dlbl = formatDuration(frog.durationMin);
+  if (dlbl) chips.push(`<span class="frog-chip-v4">${clockSvg}<span>${dlbl}</span></span>`);
+
   wrap.innerHTML = `
-    <div class="frog-hero sheet-paper">
-      <div class="frog-main-row">
-        <span class="frog-emoji" aria-hidden="true">${qorqoriMarkup(frogExpr())}</span>
-        <div class="frog-info">
-          <span class="frog-kicker">الان چی کار کنیم؟</span>
-          <h2 class="frog-name"></h2>
-          <div class="frog-meta">${recChips(frog)}</div>
+    <div class="frog-hero sheet-paper frog-strip-paper">
+      <div class="frog-strip-row">
+        <span class="frog-strip-mascot frog-emoji frog-avatar" aria-hidden="true">${qorqoriMarkup(expr)}</span>
+        <div class="frog-strip-body">
+          <span class="frog-strip-label">الان چی کار کنیم؟</span>
+          <h2 class="frog-strip-title frog-name"></h2>
+          <div class="frog-strip-meta">${chips.join('')}</div>
+          ${rec.reason ? '<p class="rec-reason"></p>' : ''}
+        </div>
+        <div class="frog-strip-actions">
+          <button class="frog-start" type="button">${playSvg}<span>شروع تمرکز</span></button>
+          <button class="frog-next" type="button" title="پیشنهاد دیگری بده" aria-label="پیشنهاد دیگری بده">${skipSvg}<span>یکی دیگه</span></button>
+          ${alts.length ? `<button class="frog-toggle" type="button" aria-controls="todaySuggestionDetails" aria-expanded="false" aria-label="نمایش گزینه‌های جایگزین" title="گزینه‌های جایگزین">${LIB_ICONS.chevDown}</button>` : ''}
         </div>
       </div>
-      <div class="frog-actions">
-        <button class="frog-start" type="button">شروع کار</button>
-        <button class="frog-next" type="button">یکی دیگه</button>
-        ${(rec.reason || alts.length) ? `<button class="frog-toggle" type="button" aria-expanded="false">جزئیات ${LIB_ICONS.chevDown}</button>` : ''}
-      </div>
-      <div class="frog-details" hidden>
-        ${rec.reason ? `<p class="rec-reason"></p>` : ''}
-        ${alts.length ? `
+      ${alts.length ? `
+      <div class="frog-details" id="todaySuggestionDetails" hidden>
         <div class="rec-alts">
-          <span class="rec-alts-label">گزینه‌های دیگه</span>
+          <span class="rec-alts-label">گزینه‌های جایگزین</span>
           <ul>${alts.map(a => `<li><button type="button" class="rec-alt" data-id="${a.id}"></button></li>`).join('')}</ul>
-        </div>` : ''}
-      </div>
+        </div>
+      </div>` : ''}
     </div>`;
   wrap.querySelector('.frog-name').textContent = frog.text;
   const startBtn = wrap.querySelector('.frog-start');
-  if (startBtn) startBtn.setAttribute('aria-label', `شروع کار: ${frog.text}`);
+  if (startBtn) startBtn.setAttribute('aria-label', `شروع تمرکز روی: ${frog.text}`);
   const reasonEl = wrap.querySelector('.rec-reason');
   if (reasonEl) reasonEl.textContent = rec.reason;
   wrap.querySelectorAll('.rec-alt').forEach(b => {
@@ -300,7 +403,7 @@ function renderFrogInner(force) {
       const isHidden = detailsEl.hidden;
       detailsEl.hidden = !isHidden;
       toggleBtn.setAttribute('aria-expanded', String(isHidden));
-      toggleBtn.innerHTML = isHidden ? `بستن جزئیات ${LIB_ICONS.chevUp}` : `جزئیات ${LIB_ICONS.chevDown}`;
+      toggleBtn.innerHTML = isHidden ? LIB_ICONS.chevUp : LIB_ICONS.chevDown;
     });
   }
 }
@@ -330,28 +433,27 @@ function todayRow(t) {
   li.className = 't-row' + (t.done ? ' done' : '');
   li.dataset.id = t.id;
   let dueChip = '';
-  /* The chip is built for finished tasks too and hidden in CSS: the row is
-     updated in place when it is checked off, so its markup has to stay stable. */
+  /* Hide the redundant «امروز» chip on the Today page itself; keep only
+     overdue and urgent tomorrow hints. */
   if (t.dueDate) {
     const dl = dueLabel(t.dueDate);
-    if (dl.cls === 'late' || dl.cls === 'today' || dl.cls === 'soon') dueChip = `<span class="t-due ${dl.cls}">${dl.text}</span>`;
+    if (dl.cls === 'late' || dl.cls === 'soon') dueChip = `<span class="t-due ${dl.cls}">${dl.text}</span>`;
   }
   const durLabel = formatDuration(t.durationMin);
   const durChip = durLabel ? `<span class="t-dur">${durLabel}</span>` : '';
   const spanLabel = timeRangeLabel(t);
-  /* `span-chip` is the chip's name everywhere else (js/tasks.js) and css/tasks.css
-     carries its recipe; `t-span` stays as the Today-local hook the ready-state
-     rules hang off. */
   const spanChip = spanLabel ? `<span class="t-span span-chip">${spanLabel}</span>` : '';
   li.innerHTML = `
-    <button class="t-check" type="button" aria-label="تغییر وضعیت تکمیل">${ICONS.check}</button>
+    <button class="t-check" type="button" style="--pr:${PRI_COLORS[t.p || 'mid']}" aria-label="تغییر وضعیت تکمیل">${ICONS.check}</button>
     <span class="t-dot" style="--pr:${PRI_COLORS[t.p || 'mid']}"></span>
-    <span class="t-title"></span>
+    <button class="t-title" type="button" aria-label="باز کردن جزئیات کار"></button>
     ${spanChip}
     ${dueChip}
     ${durChip}
     <button class="t-del" type="button" aria-label="حذف">${ICONS.trash}</button>`;
-  li.querySelector('.t-title').textContent = t.text;
+  const titleBtn = li.querySelector('.t-title');
+  titleBtn.textContent = t.text;
+  titleBtn.setAttribute('aria-label', `جزئیات کار: ${t.text}`);
   return li;
 }
 
@@ -376,30 +478,39 @@ function updateAllBtn(hiddenCount) {
     : ALL_TASKS_LABEL;
 }
 
-function renderTodayList() {
+function renderTodayList(cachedPending, cachedDone) {
   const list = $('#todayList');
   if (!list) return;
-  const undone = todayPending().slice().sort((a, b) => frogScore(b) - frogScore(a));
-  const rows = [...undone, ...todayDone()].slice(0, LIST_CAP);
+  const pending = cachedPending ?? todayPending();
+  const done = cachedDone ?? todayDone();
+  const undone = pending.slice().sort((a, b) => frogScore(b) - frogScore(a));
+  const rows = [...undone, ...done].slice(0, LIST_CAP);
   /* The list is capped at six, and until now the rest simply were not there: the
      «مشاهده همه کارها ←» link said the same thing whether it led to two more
      tasks or twenty. It now carries the count it is hiding. The button keeps its
      default wording when nothing is left over, so a short day reads as it always
      did. */
-  updateAllBtn(undone.length + todayDone().length - rows.length);
+  const totalToday = undone.length + done.length;
+  updateAllBtn(totalToday - rows.length);
+  const countEl = $('#todayTaskCount');
+  if (countEl) {
+    countEl.hidden = !totalToday;
+    countEl.textContent = faNum(totalToday);
+  }
 
   if (!rows.length) {
     liveRows.forEach(entry => { if (!entry.el.dataset.exiting) entry.el.remove(); });
     liveRows.clear();
-    if (!list.querySelector('.t-empty')) {
-      const li = document.createElement('li');
-      li.className = 't-empty';
-      const hasTasks = (Array.isArray(state.tasks) ? state.tasks : []).some(t => t && !t.deletedAt);
-      li.textContent = hasTasks
-        ? 'چیزی برای امروز برنامه‌ریزی نشده؛ هر کاری خواستی از بالا اضافه کن.'
-        : 'هنوز کاری نساختی — اولین کار امروزت رو از بالا اضافه کن.';
-      list.appendChild(li);
+    let emptyEl = list.querySelector('.t-empty');
+    if (!emptyEl) {
+      emptyEl = document.createElement('li');
+      emptyEl.className = 't-empty';
+      list.appendChild(emptyEl);
     }
+    const hasTasks = (Array.isArray(state.tasks) ? state.tasks : []).some(t => t && !t.deletedAt);
+    emptyEl.textContent = hasTasks
+      ? 'چیزی برای امروز برنامه‌ریزی نشده؛ هر کاری خواستی از بالا اضافه کن.'
+      : 'هنوز کاری نساختی — اولین کار امروزت رو از بالا اضافه کن.';
     return;
   }
   list.querySelector('.t-empty')?.remove();
@@ -443,29 +554,34 @@ function renderTodayList() {
 }
 
 /* ── Daily progress ── */
-function renderProgress() {
+function renderProgress(cachedPending, cachedDone) {
   const bar = $('#todayProgBar');
   if (!bar) return;
   /* The track carries the progressbar role, so the number the bar is drawn at is
      also the number assistive tech reads. It is written on every path out of
      this function — including the empty one, which is 0% and not «unchanged». */
   const track = $('#todayProgTrack');
-  const pending = todayPending(), done = todayDone();
+  const pending = cachedPending ?? todayPending(), done = cachedDone ?? todayDone();
   const total = pending.length + done.length;
   const text = $('#todayProgText');
+  const pct = total ? Math.round(done.length / total * 100) : 0;
+  $('#activityArc')?.setAttribute('stroke-dasharray', pct + ' 100');
+  const dialLabel = $('#activityPercent');
+  if (dialLabel) dialLabel.textContent = faNum(pct) + '٪';
+  const stamp = $('#todayStamp');
+  if (stamp) stamp.hidden = !(total > 0 && pct === 100);
   if (!total) {
     bar.style.width = '0%';
     track?.setAttribute('aria-valuenow', '0');
     if (text) text.textContent = 'هنوز کاری برای امروز ثبت نشده';
     return;
   }
-  const pct = Math.round(done.length / total * 100);
   bar.style.width = pct + '%';
   track?.setAttribute('aria-valuenow', String(pct));
   bar.classList.toggle('full', pct === 100);
   text.innerHTML = pct === 100
     ? `آفرین! هر <b>${faNum(total)}</b> کار امروز انجام شد ${LIB_ICONS.spark}`
-    : `<b>${faNum(done.length)}</b> از <b>${faNum(total)}</b> کار انجام شده · ${faNum(pct)}٪`;
+    : `<b>${faNum(done.length)}</b> از <b>${faNum(total)}</b> کار انجام شده`;
 }
 
 /* A book with a daily page goal is part of the day, so it is on the day's page: how
@@ -485,36 +601,76 @@ function renderReading() {
       <button type="button" class="tr-go">${g.met ? 'ادامه بخون' : 'برو بخون'}</button>`;
     li.querySelector('.tr-title').textContent = g.title;
     /* The reader lives on the library page, so go there first, then open the book. */
-    li.querySelector('.tr-go').addEventListener('click', () => {
+    const openGoalBook = () => {
       window.dispatchEvent(new CustomEvent('navigate', { detail: 'library' }));
       window.dispatchEvent(new CustomEvent('open-book', { detail: g.id }));
-    });
+    };
+    li.addEventListener('click', openGoalBook);
     return li;
   }));
 }
 
 let lastTodaySig = '';
 
+function buildTodaySig(pending, done) {
+  const todayK = dayKey(new Date());
+  const bday = loadBirthday() || '';
+  const mood = state.moods?.[todayK] || '';
+  const jEntry = state.journal?.[todayK];
+  const jSig = jEntry
+    ? `${jEntry.updatedAt || ''}:${(jEntry.text || '').length}:${(jEntry.photos || []).length}:${jEntry.mood || ''}:${jEntry.starred ? 1 : 0}`
+    : '';
+  const goalsSig = readingGoalsToday()
+    .map(g => `${g.id}:${g.pages}:${g.goal}:${g.pct}:${g.met ? 1 : 0}:${g.title || ''}`)
+    .join(',');
+  const hasAnyActiveTasks = (Array.isArray(state.tasks) ? state.tasks : []).some(t => t && !t.deletedAt) ? 1 : 0;
+  const history = getHistory();
+  const historyMin = history.reduce((sum, s) => sum + (Number(s?.actualDurationMin) || 0), 0);
+  const pendingSig = pending.map(t => [
+    t.id,
+    t.text,
+    t.p || 'mid',
+    t.cat || 'misc',
+    t.dueDate || '',
+    t.durationMin || '',
+    t.timeFrom ?? '',
+    t.timeTo ?? '',
+    t.notify ? 1 : 0,
+    t.repeat ? `${t.repeat.type || ''}:${t.repeat.interval || ''}:${Array.isArray(t.repeat.days) ? t.repeat.days.join('.') : ''}` : '',
+    (t.subtasks || []).map(s => `${s.id}:${s.done ? 1 : 0}:${s.text || ''}`).join(';'),
+  ].join(':')).join(',');
+  const doneSig = done.map(t => `${t.id}:${t.text}:${t.p || 'mid'}:${t.cat || 'misc'}:${t.dueDate || ''}:${t.durationMin || ''}:${t.doneAt || ''}`).join(',');
+  return [
+    todayK,
+    state.userName || '',
+    bday,
+    mood,
+    jSig,
+    goalsSig,
+    hasAnyActiveTasks,
+    history.length,
+    historyMin,
+    pending.length,
+    done.length,
+    pendingSig,
+    doneSig,
+  ].join('|');
+}
+
 export function renderToday(force = false) {
   const pending = todayPending();
   const done = todayDone();
-  const sig = [
-    state.userName,
-    pending.length,
-    done.length,
-    pending.map(t => `${t.id}:${t.p}:${t.dueDate || ''}`).join(','),
-    done.map(t => t.id).join(',')
-  ].join('|');
+  const sig = buildTodaySig(pending, done);
 
   if (!force && sig === lastTodaySig && $('#todayList')?.children?.length > 0) {
     return;
   }
   lastTodaySig = sig;
 
-  renderHeader();
-  renderFrog();
-  renderTodayList();
-  renderProgress();
+  renderHeader(pending, done);
+  renderFrog(false, done.length);
+  renderTodayList(pending, done);
+  renderProgress(pending, done);
   renderReading();
   renderJournal();
   const dice = $('#todayDiceBtn');
@@ -532,6 +688,7 @@ export function initToday() {
   }
   const form = $('#todayAddForm');
   const todayInput = $('#todayInput');
+  const todayError = $('#todayAddError');
   const todayPreview = $('#todayQuickAddPreview');
   let todayTimer = null;
 
@@ -569,6 +726,7 @@ export function initToday() {
       });
     };
     todayInput.addEventListener('input', () => {
+      clearFieldError(todayInput, todayError);
       clearTimeout(todayTimer);
       todayTimer = setTimeout(processTodayQuickAdd, 120);
     });
@@ -583,8 +741,11 @@ export function initToday() {
       if (!raw) {
         form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
         setTimeout(() => form.classList.remove('shake'), 380);
+        markFieldError(input, todayError);
+        input?.focus();
         return;
       }
+      clearFieldError(input, todayError);
       const parsed = parseQuickAdd(raw);
       const text = parsed.text || raw;
       const dueVal = parsed.dueDate || dayKey(new Date());
@@ -613,8 +774,9 @@ export function initToday() {
       if (!row) return;
       const task = getTask(row.dataset.id);
       if (!task) return;
-      if (e.target.closest('.t-check')) setTaskDone(task.id, !task.done);
-      else if (e.target.closest('.t-del')) collapse(row, task.id);
+      if (e.target.closest('.t-del')) collapse(row, task.id);
+      else if (e.target.closest('.t-check')) setTaskDone(task.id, !task.done);
+      else openInspector(task.id, e.target.closest('.t-title') || row);
     });
   }
 
@@ -622,10 +784,10 @@ export function initToday() {
   if (frog) {
     frog.addEventListener('click', e => {
       if (e.target.closest('.frog-start') && heroFrog) openFocus(heroFrog.id);
-      /* A keyboard-activated click reports detail 0; a pointer press does not.
-         Only the keyboard needs the focus handed back after the reroll. */
       else if (e.target.closest('.frog-next')) skipCurrentFrog(e.detail === 0);
-      else if (e.target.closest('.frog-add')) $('#todayInput')?.focus();
+      else if (e.target.closest('#frogAddBtn')) $('#todayInput')?.focus();
+      else if (e.target.closest('#frogInboxBtn')) openTaskView('inbox');
+      else if (e.target.closest('#frogWindDownBtn')) $('#windDownTrigger')?.click();
       else {
         const alt = e.target.closest('.rec-alt');
         if (alt) {

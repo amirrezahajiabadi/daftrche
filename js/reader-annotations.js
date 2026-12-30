@@ -116,17 +116,6 @@ export function syncPenUI() {
     ? (DRAW_WIDTHS[activeWidthKey] || DRAW_WIDTHS.medium)
     : (HL_WIDTHS[activeWidthKey] || HL_WIDTHS.medium);
 
-  const tabHl = $('#subribbonHlTab');
-  const tabPen = $('#subribbonPenTab');
-  if (tabHl) {
-    tabHl.classList.toggle('on', !isDraw);
-    tabHl.setAttribute('aria-selected', String(!isDraw));
-  }
-  if (tabPen) {
-    tabPen.classList.toggle('on', isDraw);
-    tabPen.setAttribute('aria-selected', String(isDraw));
-  }
-
   const hlSwatches = $('#hlColorSwatches');
   const inkSwatches = $('#inkColorSwatches');
   if (hlSwatches) hlSwatches.hidden = isDraw;
@@ -168,6 +157,17 @@ export function syncPenUI() {
   if (hlCustom) {
     hlCustom.parentElement?.classList.toggle('on', hlColor.startsWith('#') && !HL_PALETTE[hlColor]);
     if (hlColor.startsWith('#')) hlCustom.value = hlColor;
+  }
+
+  const popTitle = $('#penPopTitle');
+  if (popTitle) popTitle.textContent = isDraw ? 'قلم تحریری' : 'هایلایتر';
+  const prevDot = $('#penPreviewDot');
+  if (prevDot) {
+    const px = { thin: 6, medium: 11, thick: 17, xthick: 24 }[activeWidthKey] || 11;
+    prevDot.style.width = px + 'px';
+    prevDot.style.height = px + 'px';
+    prevDot.style.background = resolveColor(strokeColor);
+    prevDot.style.opacity = isDraw ? '1' : '0.52';
   }
 }
 
@@ -211,7 +211,7 @@ export function setToolMode(mode) {
       penHintShown = true;
       const hint = $('#readerHint');
       if (hint) {
-        hint.textContent = toolMode === 'draw'
+        ($('#readerHintText') || hint).textContent = toolMode === 'draw'
           ? 'قلم تحریری آماده است — روی صفحه خط بکش یا یادداشت کن'
           : 'هایلایتر آماده است — روی متن یا صفحه بکش';
         hint.hidden = false;
@@ -762,8 +762,7 @@ export function allNoteItems() {
   return [...hls, ...fresh].sort((a, b) => a.page - b.page);
 }
 
-export function buildNotes() {
-  const list = $('#notesList');
+function buildNotesInto(list, keepOpen = false) {
   if (!list) return;
   list.innerHTML = '';
   const items = allNoteItems();
@@ -804,17 +803,29 @@ export function buildNotes() {
             if (onUpdateBookFn) onUpdateBookFn(bookId, { highlights: curBook.highlights, notes: curBook.notes });
             paintHighlights();
             if (onUpdatePageUIFn) onUpdatePageUIFn();
-            if (!$('#notesSheet')?.hidden) buildNotes();
+            buildNotes();
           },
         });
         return;
       }
-      const sheet = $('#notesSheet');
-      if (sheet) sheet.hidden = true;
+      if (!keepOpen) {
+        const sheet = $('#notesSheet');
+        if (sheet) sheet.hidden = true;
+      }
       if (onGotoPageFn) onGotoPageFn(it.page);
     });
     list.appendChild(el);
   });
+}
+
+export function buildNotes(targetEl = null, keepOpen = false) {
+  if (targetEl) {
+    buildNotesInto(targetEl, keepOpen);
+    return;
+  }
+  buildNotesInto($('#notesList'), false);
+  const rsb = $('#rsbNotesList');
+  if (rsb && !$('#readerSidebar')?.hidden) buildNotesInto(rsb, true);
 }
 
 export function exportNotes() {
@@ -867,10 +878,6 @@ function bindAnnotationUI() {
   $('#eraserTool')?.addEventListener('click', () => toggleEraser());
   $('#strokeUndoBtn')?.addEventListener('click', undoLastStroke);
   $('#clearPageStrokesBtn')?.addEventListener('click', clearPageStrokes);
-
-  // Subribbon tabs
-  $('#subribbonHlTab')?.addEventListener('click', () => setToolMode('highlight'));
-  $('#subribbonPenTab')?.addEventListener('click', () => setToolMode('draw'));
 
   // Custom color pickers
   $('#customHlPicker')?.addEventListener('input', e => {
@@ -953,6 +960,16 @@ function bindAnnotationUI() {
       paintHighlights();
       if (onUpdatePageUIFn) onUpdatePageUIFn();
       clearSelectionState();
+    }
+    if (e.target.closest('#hlCopyBtn')) {
+      const txt = (lastSelectionRects?.text || window.getSelection?.()?.toString() || '').trim();
+      if (txt && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(txt)
+          .then(() => showNotice('متن انتخاب‌شده کپی شد.', { actionLabel: 'باشه' }))
+          .catch(() => {});
+      }
+      clearSelectionState();
+      return;
     }
     if (e.target.closest('#hlNoteBtn')) {
       pendingNoteHl = lastSelectionRects;

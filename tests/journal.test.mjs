@@ -19,7 +19,6 @@ import {
   mergeJournals,
   buildWindDownSummary,
 } from '../js/journal-logic.js';
-import { projectJournalForSync, SYNC_KINDS, validateSyncEnvelope, createSyncEnvelope, projectTaskForSync } from '../js/sync-projection.js';
 import { collectBackup, parseBackup, applyBackup, mergeBackup } from '../js/backup.js';
 import { STORAGE_KEYS } from '../js/constants.js';
 import { jalaliToDate } from '../js/jalali.js';
@@ -243,24 +242,6 @@ test('Backup round-trip & merge preserves daftarche-journal with title/photos an
   const applied = applyBackup(appliedStorage, parsed.backup);
   assert.equal(applied.ok, true);
   assert.equal(JSON.parse(appliedStorage.getItem(journalKey))['2026-11-24'].title, 'پاییز');
-
-  const projected = projectJournalForSync({
-    title: 'عنوان',
-    text: 'خاطره',
-    photos: [{ id: 'jp-1', width: 640, height: 480 }],
-    mood: 5,
-    promptId: 'p01',
-    version: 2,
-    updatedAt: 500,
-    starred: true,
-  }, '2026-11-25');
-  assert.equal(projected.id, '2026-11-25');
-  assert.equal(projected.title, 'عنوان');
-  assert.equal(projected.photos.length, 1);
-  assert.equal(projected.starred, true);
-  assert.deepEqual(SYNC_KINDS, ['task', 'book']);
-  const env = createSyncEnvelope({ kind: 'task', entityId: 't1', action: 'upsert', rev: 1, payload: projectTaskForSync({ id: 't1', text: 'تست' }) });
-  assert.deepEqual(validateSyncEnvelope(env), { valid: true });
 });
 
 test('starred memories, templates, mood/starred filtering, Jalali month grouping & calm stats', () => {

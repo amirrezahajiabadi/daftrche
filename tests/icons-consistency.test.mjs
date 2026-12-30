@@ -41,8 +41,11 @@ test('no ${LIB_ICONS…} inside plain strings', () => {
 });
 
 test('UI sources carry no emoji (changelog history is mapped to icons)', () => {
-  const emoji = /[\u{1F000}-\u{1FFFF}]/u;
-  for (const f of [...jsFiles.filter(f => f !== 'js/changelog.js' && f !== 'js/i18n.js'), 'index.html']) {
+  /* Pictographs, dingbats and variation selectors. Two files are exempt:
+     js/changelog.js (old entries are mapped to icons at render time) and
+     js/world-re7.js (a hidden world with its own ♪ and ☎ labels, not loaded). */
+  const emoji = /[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
+  for (const f of [...jsFiles.filter(f => f !== 'js/changelog.js' && f !== 'js/world-re7.js'), 'index.html']) {
     const code = read(f).split('\n').filter(l => !/^\s*(\/\/|\/\*|\*)/.test(l)).join('\n');
     assert.ok(!emoji.test(code), f + ' contains an emoji');
   }

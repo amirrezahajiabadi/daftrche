@@ -3,23 +3,26 @@
 <head>
 <meta charset="UTF-8"/>
 <!-- Content-Security-Policy.
-     · script-src: our own modules, the one inline theme script (pinned by hash —
-       tests/csp.test.mjs fails if the script changes without the hash) and the
-       pinned pdf.js build on jsDelivr. A dynamic import() cannot carry an
-       integrity attribute, so the host is allowed instead of hashed; the
-       version is pinned in js/reader.js and sw.js.
+     · script-src: our own modules and the one inline theme script (pinned by hash —
+       tests/csp.test.mjs fails if the script changes without the hash). PDF.js
+       is vendored locally under assets/vendor/pdfjs/.
      · style-src 'unsafe-inline' stays: the interface sets style attributes and
        custom properties from script (progress bars, colours, drag position).
      · blob: is for what the person made on this device: PDF files for the
        browser viewer, uploaded music, the share-card image.
      · Not expressible in a <meta>: frame-ancestors / report-uri. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-JA2qP0aSC3XU6fmQCURlgahzCOKlJ15OVhzdpaNzCAI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self'; frame-src blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-A/1Qi2fKB/w9JwKSGNTUiPdgNzHKyDu3ReGnr81GSYI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost; frame-src blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"/>
-<meta name="theme-color" content="#f4f0e6"/>
+<meta name="theme-color" content="#f2f2f7"/>
 <!-- The browser paints its own chrome (page canvas, scrollbars, form controls)
      from color-scheme. Declaring both keeps the dark theme from flashing a
      white canvas before the first stylesheet lands. -->
 <meta name="color-scheme" content="light dark">
+<meta name="description" content="دَفتَرچه — برنامه‌ریز روزانه، مدیریت کارها، تایمر تمرکز، کتابخوان PDF، ژورنال و تقویم شمسی آفلاین و محلی."/>
+<meta property="og:title" content="دفتَرچه — لیست کارهای خودمون"/>
+<meta property="og:description" content="برنامه‌ریز روزانه، مدیریت کارها، تایمر تمرکز، کتابخوان PDF و تقویم شمسی کاملاً آفلاین و محلی."/>
+<meta property="og:type" content="website"/>
+<meta property="og:locale" content="fa_IR"/>
 <title>دفتَرچه — لیست کارهای خودمون</title>
 <script>
 /* Theme, applied before the first paint.
@@ -39,14 +42,16 @@
        half of the table it belongs to. The second is what every dark-only rule
        in the CSS hangs off, so it has to be on the root before the first paint
        too — data-mode is to the dark rules what data-theme is to the colours. */
-    var KEYS = ['daftarche', 'kashi', 'cobalt', 'aurora', 'lajvard', 'graphite', 'nightglass', 'tarnama', 'baghche', 'daryanavard', 'negarkhane', 'qollenavard', 'shabgard', 'fazanavard', 'kimiyagar', 'rasadkhane', 'simorgh', 're7-baker', 'gtasa-grove', 'tavalod'];
-    var DARK = ['lajvard', 'graphite', 'nightglass', 'shabgard', 'fazanavard', 'kimiyagar', 'rasadkhane', 'simorgh', 're7-baker', 'gtasa-grove'];
+    var KEYS = ['daftarche', 'kashi', 'cobalt', 'aurora', 'sangi', 'lajvard', 'graphite', 'nightglass', 'tarnama', 'baghche', 'daryanavard', 'negarkhane', 'qollenavard', 'shabgard', 'fazanavard', 'kimiyagar', 'rasadkhane', 'simorgh', 'tavalod'];
+    var DARK = ['lajvard', 'graphite', 'nightglass', 'shabgard', 'fazanavard', 'kimiyagar', 'rasadkhane', 'simorgh'];
     /* Keys older builds wrote down, mapped to the theme that replaced each.
        «cream» is the most recent of them: «شیری» was a shade away from «کاغذ»
        and was retired for exactly that reason (js/constants.js). */
     var ALIAS = { dark: 'lajvard', light: 'kashi', forest: 'kashi', cream: 'kashi', paper: 'kashi', blush: 'kashi', sage: 'kashi', ink: 'cobalt', lilac: 'aurora', night: 'lajvard', gold: 'lajvard', ocean: 'graphite', plum: 'nightglass' };
     var saved = localStorage.getItem('theme');
     saved = ALIAS[saved] || saved;
+    /* Withdrawn game worlds: an old stored choice falls back to the dark default. */
+    if (saved === 're7-baker' || saved === 'gtasa-grove') saved = 'lajvard';
     if (KEYS.indexOf(saved) < 0) saved = '';
     /* The eleven worlds are earned. Match the reward gate before paint so a locked
        theme (a restored backup, a hand-edited key) never flashes. The full
@@ -60,12 +65,15 @@
       var u = shelf && shelf.unlocked && shelf.unlocked[LOCK[saved][0]];
       if (!u || !(Number(u.tier) >= LOCK[saved][1])) saved = DARK.indexOf(saved) < 0 ? 'daftarche' : 'lajvard';
     }
+    var cap = typeof window !== 'undefined' ? window.Capacitor : null;
+    var isNat = Boolean((cap && (typeof cap.isNativePlatform !== 'function' || cap.isNativePlatform())) || (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.indexOf('DaftarcheAndroid') >= 0) || (typeof window !== 'undefined' && window.AndroidBridge));
+    /* Folded daylight faces (phase 2): «شکوفه» and «سنگی» now live in «مهتاب». */
+    if (saved === 'cobalt' || saved === 'sangi') saved = 'daftarche';
     if (!saved) saved = matchMedia('(prefers-color-scheme:dark)').matches ? 'lajvard' : 'daftarche';
     document.documentElement.dataset.theme = saved;
     document.documentElement.dataset.mode = DARK.indexOf(saved) < 0 ? 'light' : 'dark';
 
     /* Native Android & Capacitor Pre-Paint Detection */
-    var isNat = Boolean(typeof window !== 'undefined' && (window.Capacitor || (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.indexOf('DaftarcheAndroid') >= 0) || window.AndroidBridge));
     if (isNat && document.documentElement) {
       if (document.documentElement.classList) document.documentElement.classList.add('is-native');
       var insets = (typeof window !== 'undefined' ? window.__ANDROID_INSETS__ : null);
@@ -123,8 +131,8 @@
 <!-- Windows: native shell + legacy fallback read the packaged .ico.
      Browsers take the first icon they support, so the crisp SVG stays first -->
 <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg?asset=e6af11b8057e08cd">
-<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png?asset=78e874a3186dbea2">
-<link rel="icon" type="image/x-icon" href="assets/icons/daftarche.ico?asset=dd91e4031e2b6e49">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png?asset=d88ff9c46f3bc281">
+<link rel="icon" type="image/x-icon" href="assets/icons/daftarche.ico?asset=ebd9174cfeead3d8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?asset=2aebf9635d974c98">
 <meta name="mobile-web-app-capable" content="yes">
@@ -137,29 +145,20 @@
 <link rel="stylesheet" href="css/tasks.css">
 <link rel="stylesheet" href="css/focus.css">
 <link rel="stylesheet" href="css/overlays.css">
-<link rel="stylesheet" href="css/library.css">
-<link rel="stylesheet" href="css/profile.css">
-<link rel="stylesheet" href="css/settings.css">
-<link rel="stylesheet" href="css/stats.css">
-<link rel="stylesheet" href="css/achievements.css">
-<link rel="stylesheet" href="css/planner.css">
-<link rel="stylesheet" href="css/calendar.css">
 <link rel="stylesheet" href="css/today.css">
 <link rel="stylesheet" href="css/journal.css">
-<link rel="stylesheet" href="css/study.css">
-<link rel="stylesheet" href="css/tour.css">
 <link rel="stylesheet" href="css/qorqori.css">
-<link rel="stylesheet" href="css/rizolo.css">
-<link rel="stylesheet" href="css/khabalo.css">
-<link rel="stylesheet" href="css/fekrbaz.css">
-<link rel="stylesheet" href="css/jingool.css">
-<link rel="stylesheet" href="css/onboarding.css">
 <link rel="stylesheet" href="css/states.css">
 <link rel="stylesheet" href="css/glass.css">
 <link rel="stylesheet" href="css/identity.css">
-<link rel="stylesheet" href="css/worlds.css">
-<link rel="stylesheet" href="css/world-re7.css">
-<link rel="stylesheet" href="css/world-gtasa.css">
+<link rel="stylesheet" href="css/notebook.css">
+<link rel="stylesheet" href="css/search.css">
+<link rel="stylesheet" href="css/today-v4.css">
+<link rel="stylesheet" href="css/forms-v4.css">
+<link rel="stylesheet" href="css/projects.css">
+<link rel="stylesheet" href="css/taskviews.css">
+<link rel="stylesheet" href="css/pages.css">
+<link rel="stylesheet" href="css/shell-v4.css">
 </head>
 <body>
 
@@ -181,14 +180,12 @@
        labelled by its own visible heading. js/modal.js keeps focus inside it
        and freezes the page behind it while it is open. -->
   <div class="name-card sheet-paper" id="nameCard" role="dialog" aria-modal="true" aria-labelledby="nameTitle">
-    <span class="badge">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
-    </span>
+    <div class="cover-imprint"><span class="book-emblem" aria-hidden="true"></span>دفتَرچه</div>
     <p class="ob-steps" id="nameSteps" hidden>۱ از ۳</p>
     <h2 id="nameTitle">سلام! اسمت چیه؟</h2>
     <p>دفتَرچه دوست داره با اسم خودت صدات کنه</p>
     <form id="nameForm" autocomplete="off">
-      <input id="nameInput" type="text" maxlength="20" placeholder="مثلاً: سارا"/>
+      <input id="nameInput" aria-label="نام شما" type="text" maxlength="20" placeholder="مثلاً: سارا"/>
       <button class="go" type="submit">بزن بریم</button>
     </form>
     <button class="skip" id="skipName">بعداً می‌گم</button>
@@ -212,6 +209,7 @@
       <div class="ob-goals" id="obGoals" role="radiogroup" aria-labelledby="obTitle"></div>
       <form id="obTaskForm" autocomplete="off" hidden>
         <input id="obTaskInput" type="text" maxlength="120" placeholder="مثلاً: فردا ساعت ۵ عصر خرید نان #خانه" aria-label="اولین کار"/>
+        <p class="form-error" id="obTaskError" role="alert" hidden>اول یه کار بنویس.</p>
         <div class="ob-preview quickadd-preview" id="obPreview" hidden></div>
         <div class="ob-suggest" id="obSuggest" aria-label="مثال‌ها"></div>
       </form>
@@ -292,26 +290,31 @@
 <div class="page active" id="page-today">
   <main class="app">
     <header>
-      <div>
+      <div class="today-head-top">
+        <span class="folio-label">امروز</span>
         <h1 id="todayGreet">سلام</h1>
+        <div class="header-actions">
+          <button class="header-avatar" aria-label="پروفایل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 19.5a7 7 0 0114 0"/></svg></button>
+          <button class="theme-btn" aria-label="تغییر تم">
+            <svg class="ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-arc="light" d="M12 3.2A8.8 8.8 0 0 1 19.6 14.5"/><path data-arc="warm" d="M18 18.2A8.8 8.8 0 0 1 6 18.2"/><path data-arc="dark" d="M4.4 14.5A8.8 8.8 0 0 1 12 3.2"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="ui-status-strip">
+        <span class="ui-status-dot" aria-hidden="true"></span>
         <!-- The date reads as the calendar's own door: the reader already looks
              at this line to know what day it is, so opening the month from here
              costs no new tab in the bar. js/today.js fills the span; js/app.js
              turns the press into a page change. -->
         <button type="button" class="today-date-link" id="todayDateBtn" aria-label="باز کردن تقویم">
           <span class="subtitle" id="todayDate"></span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
         </button>
-        <p class="today-occasion" id="todayOccasion" hidden></p>
+        <span class="ui-status-sep" aria-hidden="true"></span>
         <p class="today-summary" id="todaySummary"></p>
+        <p class="today-occasion" id="todayOccasion" hidden></p>
       </div>
-      <div class="header-actions">
-        <button class="header-avatar" aria-label="پروفایل"></button>
-        <button class="theme-btn" aria-label="تغییر تم">
-          <svg class="moon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg>
-          <svg class="sun" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-        </button>
-      </div>
+      <div class="header-week" id="headerWeek" role="group" aria-label="هفتهٔ جاری"></div>
     </header>
 
     <div class="backup-nudge" id="backupNudge" hidden>
@@ -322,18 +325,22 @@
       </div>
     </div>
 
+    <div class="day-spread">
+    <div class="day-work">
+    <section class="today-sec frog-sec" id="todayFrog"></section>
+
     <form class="today-add" id="todayAddForm" autocomplete="off">
       <svg class="ta-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 20v-7"/><path d="M12 13c0-3.4 2.4-5.6 6.4-5.6 0 3.4-2.4 5.6-6.4 5.6z"/></svg>
-      <input id="todayInput" type="text" maxlength="120" placeholder="+ امروز باید چی کار کنم؟" autocomplete="off"/>
+      <input id="todayInput" aria-label="عنوان کار امروز" type="text" maxlength="120" placeholder="کار جدید برای امروز… (مثلاً: مطالعه فردا ۳۰ دقیقه)" autocomplete="off" enterkeyhint="done"/>
       <button class="today-go" type="submit" aria-label="افزودن کار">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="today-go-label">افزودن</span>
       </button>
     </form>
+    <p class="form-error" id="todayAddError" role="alert" hidden>اول یه کار برای امروز بنویس.</p>
     <div class="quickadd-preview" id="todayQuickAddPreview" hidden></div>
 
     <section class="world-card" id="worldCard" hidden aria-label="دنیای تم"></section>
-
-    <section class="today-sec frog-sec" id="todayFrog"></section>
 
     <section class="today-sec" id="todayReading" hidden>
       <div class="sec-head">
@@ -344,7 +351,7 @@
 
     <section class="today-sec">
       <div class="sec-head">
-        <h2>کارهای امروز</h2>
+        <h2>کارهای امروز <span class="today-count" id="todayTaskCount" hidden></span></h2>
         <button type="button" class="dice today-dice" id="todayDiceBtn" hidden title="کدوم رو اول انجام بدم؟" aria-label="انتخاب شانسی از کارهای امروز">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4.5"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg><span class="dice-label">کدوم اول؟</span>
         </button>
@@ -352,10 +359,16 @@
       <ul class="today-list" id="todayList"></ul>
       <button class="today-all" id="todayAllBtn" type="button">مشاهده همه کارها <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg></button>
     </section>
-
-    <section class="today-sec">
+    </div>
+    <div class="day-margin">
+    <section class="today-sec day-progress">
       <div class="sec-head">
         <h2>پیشرفت امروز</h2>
+        <span class="today-stamp" id="todayStamp" hidden aria-hidden="true">تکمیل شد</span>
+      </div>
+      <div class="activity-dial" aria-hidden="true">
+        <svg viewBox="0 0 88 88" fill="none"><circle class="dial-track" cx="44" cy="44" r="36"/><circle id="activityArc" cx="44" cy="44" r="36" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 44 44)"/></svg>
+        <strong id="activityPercent"></strong>
       </div>
       <!-- The bar is a progressbar and the sentence under it is its live text:
            a screen reader gets the same 3-of-7 the eye does, and gets it as it
@@ -364,17 +377,18 @@
       <p class="tp-text" id="todayProgText" role="status" aria-live="polite"></p>
     </section>
 
-    <section class="today-sec journal-sec" id="todayJournalSec" aria-label="ژورنال امروز">
-      <div class="today-journal-card" id="todayJournalCard">
+    <section class="today-sec journal-sec" id="todayJournalSec" aria-label="یادداشت امروز">
+            <div class="today-journal-card" id="todayJournalCard">
         <div class="tj-info">
           <div class="tj-title-row">
-            <span class="tj-title">ژورنال و خاطره‌های امروز</span>
+            <span class="tj-title">یادداشت امروز</span>
             <span class="journal-badge" id="journalPreviewBadge" hidden></span>
+            <span class="journal-save-status" id="todayNoteStatus" role="status" aria-live="polite"></span>
           </div>
-          <p class="tj-snippet" id="todayJournalSnippet">خاطره‌های امروز، اتفاق‌های قشنگ یا عکس‌هات رو بنویس…</p>
+          <textarea id="todayNoteInput" class="tj-note-input" rows="2" maxlength="5000" placeholder="امروز چطور بود؟ هر چی می‌خوای همین‌جا بنویس…" aria-label="یادداشت امروز"></textarea>
         </div>
         <button type="button" class="tj-open-btn" id="todayJournalOpenBtn">
-          <span>نوشتن</span>
+          <span>ژورنال کامل</span>
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>
         </button>
       </div>
@@ -385,6 +399,8 @@
         </button>
       </div>
     </section>
+    </div>
+    </div>
   </main>
 </div>
 
@@ -393,33 +409,32 @@
   <main class="app">
     <header>
       <div>
-        <h1>دفتَرچه
+        <h1>کارها
           <svg class="underline" viewBox="0 0 120 12" fill="none"><path d="M2 8 Q 20 2 40 7 T 80 7 T 118 5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
         </h1>
         <p class="subtitle">کارهای من — <span id="dateLine"></span></p>
       </div>
       <div class="header-actions">
-        <button class="header-avatar" aria-label="پروفایل"></button>
+        <button class="header-avatar" aria-label="پروفایل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 19.5a7 7 0 0114 0"/></svg></button>
         <button class="theme-btn" aria-label="تغییر تم">
-          <svg class="moon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg>
-          <svg class="sun" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-arc="light" d="M12 3.2A8.8 8.8 0 0 1 19.6 14.5"/><path data-arc="warm" d="M18 18.2A8.8 8.8 0 0 1 6 18.2"/><path data-arc="dark" d="M4.4 14.5A8.8 8.8 0 0 1 12 3.2"/></svg>
         </button>
       </div>
     </header>
 
     <form class="add-form" id="addForm" autocomplete="off">
       <div class="add-line">
-        <input id="taskInput" type="text" maxlength="120" placeholder="یه کار جدید بنویس…"/>
+        <input id="taskInput" aria-label="عنوان کار" type="text" maxlength="120" placeholder="یه کار جدید بنویس…"/>
         <button class="add-btn" type="submit" aria-label="افزودن">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </button>
       </div>
       <div class="add-meta">
-        <p class="add-tip" id="addTip">مثلاً بنویس «خرید شیر فردا ۳۰ دقیقه #خرید» تا مهلت، زمان و دسته خودشون پر بشن.</p>
         <button type="button" class="add-more-toggle" id="addMoreToggle" aria-expanded="false" aria-controls="addMore">جزئیات<span class="add-more-dot" aria-hidden="true"></span><svg class="add-more-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
       <p class="add-error" id="addError" role="alert" hidden>اول یه چیزی بنویس، بعد اضافه‌ش کن.</p>
       <div class="add-more" id="addMore" hidden>
+      <p class="add-tip" id="addTip">مثلاً بنویس «خرید شیر فردا ۳۰ دقیقه #خرید» تا مهلت، زمان و دسته خودشون پر بشن.</p>
       <div class="pri-row" id="priRow">
         <span>اولویت:</span>
         <button type="button" data-p="low"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20v-7"/><path d="M12 13c0-3.4 2.4-5.6 6.4-5.6 0 3.4-2.4 5.6-6.4 5.6z"/><path d="M12 13c0-3.4-2.4-5.6-6.4-5.6 0 3.4 2.4 5.6 6.4 5.6z"/></svg>کم</button>
@@ -450,9 +465,11 @@
       <div class="quickadd-preview" id="taskQuickAddPreview" hidden></div>
     </form>
 
+    <div class="task-workspace">
+    <div class="task-tools">
     <div class="search">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-      <input id="searchInput" placeholder="جستجو بین کارها…"/>
+      <input id="searchInput" aria-label="جستجو بین کارها" placeholder="جستجو بین کارها…"/>
       <button class="search-clear" id="searchClear" hidden aria-label="پاک کردن جستجو">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
       </button>
@@ -470,7 +487,8 @@
       <button data-filter="overdue">عقب‌افتاده</button>
       <button data-filter="done">انجام شده</button>
     </div>
-
+    </div>
+    <div class="task-results">
     <ul class="tasks" id="taskList"></ul>
     <div class="sr-only" id="taskLive" role="status" aria-live="polite"></div>
 
@@ -499,6 +517,8 @@
       <span id="counter"></span>
       <button class="clear-btn" id="clearBtn">پاک‌کردن انجام‌شده‌ها</button>
     </div>
+    </div>
+    </div>
   </main>
 </div>
 
@@ -511,6 +531,12 @@
           <svg class="underline" viewBox="0 0 120 12" fill="none"><path d="M2 8 Q 20 2 40 7 T 80 7 T 118 5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
         </h1>
         <p class="subtitle" id="statsSub">نگاهی به عملکردت</p>
+      </div>
+      <div class="header-actions">
+        <button class="header-avatar" aria-label="پروفایل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 19.5a7 7 0 0114 0"/></svg></button>
+        <button class="theme-btn" aria-label="تغییر تم">
+          <svg class="ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-arc="light" d="M12 3.2A8.8 8.8 0 0 1 19.6 14.5"/><path data-arc="warm" d="M18 18.2A8.8 8.8 0 0 1 6 18.2"/><path data-arc="dark" d="M4.4 14.5A8.8 8.8 0 0 1 12 3.2"/></svg>
+        </button>
       </div>
     </header>
 
@@ -591,26 +617,6 @@
      which is the other page that is somewhere behind a person rather than a
      place to work (js/app.js). The back control above the header is added for
      it automatically, because it is not one of the four tab pages. -->
-<div class="page" id="page-achv">
-  <main class="app">
-    <header>
-      <div>
-        <h1>نشان‌ها
-          <svg class="underline" viewBox="0 0 120 12" fill="none"><path d="M2 8 Q 20 2 40 7 T 80 7 T 118 5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
-        </h1>
-        <p class="subtitle" id="achvSub"></p>
-      </div>
-    </header>
-
-    <div class="achv-rank" id="achvRank"></div>
-    <div class="achv-tabs" id="achvTabs" role="tablist" aria-label="دستهٔ نشان‌ها"></div>
-    <div id="achvNear"></div>
-    <div class="achv-list" id="achvList"></div>
-    <div class="stat-section achv-section" id="achvRecords"></div>
-    <div class="stat-section achv-section" id="achvWeek"></div>
-  </main>
-</div>
-
 <div class="page" id="page-library">
   <main class="app">
     <header>
@@ -625,6 +631,10 @@
     </header>
 
     <div id="shelfView">
+      <div class="lib-hero-bento" id="libHeroBento" hidden>
+      <div id="lastReadSlot"></div>
+      <details class="primary-disclosure" id="shelfStatsDisclosure" hidden>
+      <summary>آمار مطالعه</summary>
       <div class="lib-stats-strip sheet-paper" id="libraryStatsBar" hidden>
         <div class="lib-stat-item">
           <span class="lib-stat-num" id="statBooksCount">۰</span>
@@ -645,6 +655,8 @@
         </div>
       </div>
 
+      </details>
+      </div>
       <div class="shelf-controls" id="shelfControls" hidden>
         <div class="shelf-bar">
           <svg class="shelf-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
@@ -668,7 +680,6 @@
       </div>
 
       <div class="shelf-head"><strong>قفسهٔ من</strong><span id="shelfCount"></span></div>
-      <div id="lastReadSlot"></div>
       <div class="shelf-grid" id="shelfGrid"></div>
       <div id="doneShelf" hidden>
         <div class="shelf-head"><strong>مطالعهٔ کامل‌شده</strong></div>
@@ -685,271 +696,7 @@
       </div>
     </div>
 
-    <div id="readerView" hidden>
-      <header class="reader-ribbon" id="readerRibbon">
-        <div class="reader-ribbon-row reader-top">
-          <!-- گروه ۱ (راست / Start): هویت کتاب و هدف (Island 1) -->
-          <div class="reader-island-book" role="region" aria-label="مشخصات کتاب">
-            <button type="button" class="r-back" id="readerBack" title="بازگشت به قفسه"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg> قفسه</button>
-            <img class="reader-thumb" id="readerThumb" alt="" hidden>
-            <div class="reader-titles">
-              <div class="reader-title" id="readerTitle"></div>
-              <div class="reader-sub-row">
-                <span class="reader-sub" id="readerPct"></span>
-                <span class="reader-sub-sep" aria-hidden="true">·</span>
-                <button type="button" class="goal-chip" id="goalChip" title="تنظیم یا مشاهده هدف روزانه مطالعه">
-                  <span id="goalChipText"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6"/></svg> هدف</span>
-                </button>
-                <button type="button" id="goalEdit" hidden aria-hidden="true"></button>
-              </div>
-            </div>
-            <!-- نوار بسیار ظریف ۲.۵ پیکسلی پیشرفت هدف در لبه زیرین جزیره -->
-            <div class="goal-bar reader-goal-line" id="goalBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="پیشرفت هدف مطالعهٔ امروز"><div class="goal-track"><i style="width:0%"></i></div></div>
-          </div>
-
-          <!-- گروه ۲ (مرکز / Center): میز ابزارها و ورق‌زدن (Island 2) -->
-          <div class="reader-island-tools" id="ribbonToolsScroll" role="toolbar" aria-label="ابزارهای مطالعه و پیمایش">
-            <!-- بخش ورق‌زدن صفحه -->
-            <div class="r-tool-group r-group-nav">
-              <button type="button" class="r-tool-btn r-nav-step" id="prevPage" aria-label="صفحهٔ قبل" title="صفحهٔ قبل">‹</button>
-              <button type="button" class="dock-page" id="pagePill" aria-haspopup="true" aria-expanded="false" title="پرش به صفحه"><span id="pageLabel"></span></button>
-              <button type="button" class="r-tool-btn r-nav-step" id="nextPage" aria-label="صفحهٔ بعد" title="صفحهٔ بعد">›</button>
-              <button type="button" class="mark-read r-tool-btn" id="markReadBtn" title="علامت‌گذاری وضعیت مطالعه صفحه" aria-label="وضعیت مطالعه این صفحه">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span id="markReadText" class="mark-read-label">خواندم</span>
-              </button>
-            </div>
-
-            <span class="bar-sep" aria-hidden="true"></span>
-
-            <!-- جامدادی (ابزارهای حاشیه‌نویسی) -->
-            <div class="r-tool-group r-group-draw" id="drawGroup">
-              <button type="button" class="r-tool-btn" id="hlTool" aria-label="هایلایتر (ماژیک)" title="هایلایتر (ماژیک)" aria-pressed="false">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h3l6-6"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/><path d="m18 8 2 2"/></svg>
-                <i class="hl-indicator" id="hlIndicator" aria-hidden="true"></i>
-              </button>
-              <button type="button" class="r-tool-btn" id="dockPen" aria-label="قلم تحریری (خودکار)" title="قلم تحریری (خودکار)" aria-pressed="false">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
-                <i class="pen-indicator" id="penIndicator" aria-hidden="true"></i>
-              </button>
-              <button type="button" class="r-tool-btn r-extra" id="eraserTool" aria-label="پاک‌کن" title="پاک‌کن — روی خطوط بکش تا پاک شوند" aria-pressed="false">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H8.5L3.6 15.1a2 2 0 010-2.8L12.6 3.3a2 2 0 012.8 0l5 5a2 2 0 010 2.8L11 20"/><path d="M8.5 11.5l5.5 5.5"/></svg>
-              </button>
-              <button type="button" class="r-tool-btn r-extra" id="strokeUndoBtn" aria-label="لغو آخرین علامت (Undo)" title="لغو آخرین علامت (Undo)" disabled>
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
-              </button>
-              <button type="button" class="r-tool-btn" id="addNoteBtn" aria-label="افزودن یادداشت به این صفحه" title="افزودن یادداشت به این صفحه">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/><path d="M12 7.5v5"/><path d="M9.5 10h5"/></svg>
-              </button>
-              <button type="button" class="r-tool-btn has-badge" id="readerNotes" aria-label="فهرست یادداشت‌ها و هایلایت‌ها" title="فهرست یادداشت‌ها و هایلایت‌ها">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
-                <span class="r-notes-badge" id="readerNotesBadge" hidden>۰</span>
-              </button>
-            </div>
-
-            <span class="bar-sep" aria-hidden="true"></span>
-
-            <!-- ابزار بزرگنمایی -->
-            <div class="r-tool-group r-group-zoom">
-              <button type="button" class="r-tool-btn r-zoom-btn" id="zoomOut" aria-label="کوچک‌نمایی صفحه" title="کوچک‌نمایی">−</button>
-              <button type="button" class="zoom-pill" id="zoomVal" title="بازنشانی بزرگ‌نمایی به ۱۰۰٪" aria-label="درصد بزرگ‌نمایی">۱۰۰٪</button>
-              <button type="button" class="r-tool-btn r-zoom-btn" id="zoomIn" aria-label="بزرگ‌نمایی صفحه" title="بزرگ‌نمایی">+</button>
-            </div>
-          </div>
-
-          <!-- گروه ۳ (چپ / End): تایمر، نور و تنظیمات (Island 3) -->
-          <div class="reader-island-meta" role="region" aria-label="کنترل‌های محیط مطالعه">
-            <button type="button" class="reader-timer" id="readTimerBtn" title="شروع تایمر مطالعه" aria-pressed="false">
-              <svg class="t-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
-              <span id="timerText">۰:۰۰</span>
-            </button>
-            <button type="button" class="r-tool-btn mode-light" id="dockMode" aria-label="نور روز" title="تغییر نور صحنه">
-              <svg class="m-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-              <svg class="m-sepia" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.7s6 6.3 6 10.3a6 6 0 11-12 0C6 9 12 2.7 12 2.7z"/></svg>
-              <svg class="m-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg>
-            </button>
-            <button type="button" class="r-tool-btn" id="dockSettings" aria-haspopup="dialog" aria-expanded="false" aria-label="تنظیمات مطالعه" title="تنظیمات مطالعه">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8.5" cy="6" r="2"/><circle cx="15.5" cy="12" r="2"/><circle cx="10.5" cy="18" r="2"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- نوار کشوییِ ابزار حاشیه‌نویسی (Sub-Ribbon بالایی): وقتی هایلایتر یا قلم فعال است باز می‌شود -->
-        <div class="reader-subribbon" id="penPop" hidden role="toolbar" aria-label="تنظیمات هایلایتر و قلم">
-          <div class="subribbon-inner">
-            <div class="subribbon-tools-nav" role="tablist" aria-label="انتخاب ابزار حاشیه‌نویسی">
-              <button type="button" class="subribbon-tab on" id="subribbonHlTab" role="tab" aria-selected="true" title="هایلایتر (ماژیک)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h3l6-6"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/><path d="m18 8 2 2"/></svg>
-                <span>هایلایتر</span>
-              </button>
-              <button type="button" class="subribbon-tab" id="subribbonPenTab" role="tab" aria-selected="false" title="قلم تحریری (خودکار)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
-                <span>قلم تحریری</span>
-              </button>
-            </div>
-
-            <span class="dock-sep" aria-hidden="true"></span>
-
-            <span class="subribbon-label">رنگ:</span>
-            <!-- سطل رنگ‌های هایلایتر -->
-            <div class="subribbon-colors palette-swatches" id="hlColorSwatches">
-              <button type="button" class="hl-dot hl-yellow sel" data-color="yellow" aria-label="زرد طلایی" title="زرد طلایی"></button>
-              <button type="button" class="hl-dot hl-green" data-color="green" aria-label="سبز نعنایی" title="سبز نعنایی"></button>
-              <button type="button" class="hl-dot hl-blue" data-color="blue" aria-label="آبی آسمانی" title="آبی آسمانی"></button>
-              <button type="button" class="hl-dot hl-pink" data-color="pink" aria-label="صورتی گلاب" title="صورتی گلاب"></button>
-              <button type="button" class="hl-dot hl-purple" data-color="purple" aria-label="بنفش یاسی" title="بنفش یاسی"></button>
-              <button type="button" class="hl-dot hl-orange" data-color="orange" aria-label="نارنجی هلویی" title="نارنجی هلویی"></button>
-              <button type="button" class="hl-dot hl-teal" data-color="teal" aria-label="فیروزه‌ای" title="فیروزه‌ای"></button>
-              <button type="button" class="hl-dot hl-red" data-color="red" aria-label="قرمز مرجانی" title="قرمز مرجانی"></button>
-              <label class="custom-color-swatch" title="رنگ دلخواه هایلایتر">
-                <input type="color" id="customHlPicker" aria-label="رنگ دلخواه هایلایتر" value="#f6c445">
-              </label>
-            </div>
-
-            <!-- سطل رنگ‌های قلم تحریری -->
-            <div class="subribbon-colors palette-swatches" id="inkColorSwatches" hidden>
-              <button type="button" class="hl-dot ink-black sel" data-color="ink-black" aria-label="مشکی تحریری" title="مشکی تحریری"></button>
-              <button type="button" class="hl-dot ink-blue" data-color="ink-blue" aria-label="آبی خودکاری" title="آبی خودکاری"></button>
-              <button type="button" class="hl-dot ink-red" data-color="ink-red" aria-label="قرمز لاکی" title="قرمز لاکی"></button>
-              <button type="button" class="hl-dot ink-green" data-color="ink-green" aria-label="سبز جنگلی" title="سبز جنگلی"></button>
-              <button type="button" class="hl-dot ink-purple" data-color="ink-purple" aria-label="بنفش" title="بنفش"></button>
-              <button type="button" class="hl-dot ink-brown" data-color="ink-brown" aria-label="قهوه‌ای سپیا" title="قهوه‌ای سپیا"></button>
-              <button type="button" class="hl-dot ink-orange" data-color="ink-orange" aria-label="نارنجی" title="نارنجی"></button>
-              <button type="button" class="hl-dot ink-white" data-color="ink-white" aria-label="سفید تحریری" title="سفید تحریری"></button>
-              <label class="custom-color-swatch" title="رنگ دلخواه قلم">
-                <input type="color" id="customPenColor" aria-label="رنگ دلخواه قلم" value="#1e242b">
-              </label>
-            </div>
-
-            <span class="dock-sep" aria-hidden="true"></span>
-
-            <span class="subribbon-label">ضخامت:</span>
-            <div class="pen-widths" id="penWidths" role="group" aria-label="ضخامت قلم">
-              <button type="button" class="pen-width" data-width="thin" aria-label="نازک" title="نازک"><i style="width:3px;height:3px"></i></button>
-              <button type="button" class="pen-width on" data-width="medium" aria-label="متوسط" title="متوسط"><i style="width:6px;height:6px"></i></button>
-              <button type="button" class="pen-width" data-width="thick" aria-label="پهن" title="پهن"><i style="width:10px;height:10px"></i></button>
-              <button type="button" class="pen-width" data-width="xthick" aria-label="خیلی پهن" title="خیلی پهن"><i style="width:14px;height:14px"></i></button>
-            </div>
-
-            <span class="dock-sep" aria-hidden="true"></span>
-
-            <button type="button" class="subribbon-clear" id="clearPageStrokesBtn" title="پاک کردن همهٔ علامت‌های این صفحه" aria-label="پاک کردن همهٔ علامت‌های این صفحه"><span class="clear-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M10 11v6M14 11v6"/></svg></span><span class="clear-label">پاک کردن</span></button>
-
-            <!-- بستن نوار رنگ: واپسین دکمه‌ای که پیش از کشیدن خط لمس می‌شود؛ جمع کردنش ابتدای صفحه را آزاد می‌کند -->
-            <button type="button" class="subribbon-fold" id="penPopToggle" aria-expanded="true" aria-label="جمع کردن نوار رنگ" title="جمع کردن نوار رنگ">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- پاپ‌آور پرش به صفحه متصل به نوار بالا -->
-        <div class="dock-pop dock-pop-page reader-page-pop" id="pagePop" hidden>
-          <div class="page-jump-row">
-            <button type="button" class="page-quick-jump" id="firstPageBtn" title="صفحهٔ نخست">۱ «</button>
-            <label for="pageJumpInput">پرش به صفحه:</label>
-            <input type="number" id="pageJumpInput" min="1" class="page-jump-input" placeholder="۱">
-            <button type="button" class="page-jump-go" id="pageJumpGo">برو</button>
-            <button type="button" class="page-quick-jump" id="lastPageBtn" title="صفحهٔ آخر">» آخر</button>
-          </div>
-          <input type="range" id="pageRange" min="1" value="1" aria-label="اسلایدر شمارهٔ صفحه">
-        </div>
-      </header>
-
-      <!-- نگه‌دارنده‌های سازگاری backward با DOM برای جلوگیری از شکستن هرگونه تست یا کوئری بیرونی -->
-      <div id="readerDock" class="reader-dock-bridge" hidden aria-hidden="true"></div>
-      <div id="readerFloat" class="reader-float-bridge" hidden aria-hidden="true"></div>
-
-      <div class="reader-stage mode-light" id="readerStage">
-        <div class="reader-loading" id="readerLoading" hidden><div class="spinner"></div></div>
-        <div class="reader-hint" id="readerHint" role="status" hidden>برای هایلایت، قلم رو بردار و روی صفحه بکش</div>
-        <div class="page-wrap" id="pageWrap">
-          <canvas id="pdfCanvas"></canvas>
-          <div id="textLayer" class="textLayer"></div>
-          <div id="highlightLayer" aria-hidden="true"></div>
-          <canvas id="drawLayer" aria-hidden="true"></canvas>
-          <div id="pdfFallback" hidden>
-            <div class="fallback-note" role="status">
-              <span id="fallbackText"></span>
-              <button type="button" id="fallbackRetry">نمایشگر داخلی</button>
-            </div>
-            <iframe id="pdfFrame" title="مطالعهٔ کتاب"></iframe>
-          </div>
-        </div>
-        <div id="hlBar" hidden role="toolbar" aria-label="ابزار هایلایت متن">
-          <button type="button" class="hl-dot hl-yellow" data-color="yellow" aria-label="زرد طلایی" title="زرد طلایی"></button>
-          <button type="button" class="hl-dot hl-green" data-color="green" aria-label="سبز نعنایی" title="سبز نعنایی"></button>
-          <button type="button" class="hl-dot hl-blue" data-color="blue" aria-label="آبی آسمانی" title="آبی آسمانی"></button>
-          <button type="button" class="hl-dot hl-pink" data-color="pink" aria-label="صورتی گلاب" title="صورتی گلاب"></button>
-          <button type="button" class="hl-dot hl-purple" data-color="purple" aria-label="بنفش یاسی" title="بنفش یاسی"></button>
-          <button type="button" class="hl-dot hl-orange" data-color="orange" aria-label="نارنجی هلویی" title="نارنجی هلویی"></button>
-          <button type="button" class="hl-dot hl-teal" data-color="teal" aria-label="فیروزه‌ای" title="فیروزه‌ای"></button>
-          <button type="button" class="hl-dot hl-red" data-color="red" aria-label="قرمز مرجانی" title="قرمز مرجانی"></button>
-          <label class="custom-color-swatch" title="رنگ دلخواه هایلایت">
-            <input type="color" id="customHlBarColor" aria-label="رنگ دلخواه هایلایت" value="#f6c445">
-          </label>
-          <span class="bar-sep" aria-hidden="true"></span>
-          <button type="button" class="hlbar-note" id="hlNoteBtn" title="افزودن یادداشت" aria-label="افزودن یادداشت"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg></button>
-        </div>
-        <div class="done-pop" id="donePop" hidden>
-          <div class="done-pop-card">
-            <span id="donePopChar"></span>
-            <p>مطالعهٔ این کتاب کامل شد!</p>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="overlay" id="noteOverlay" hidden>
-      <div class="name-card" role="dialog" aria-modal="true" aria-labelledby="noteTitle">
-        <h2 id="noteTitle">یادداشت</h2>
-        <p id="noteForText" style="font-size:12px"></p>
-        <textarea id="noteInput" rows="4" placeholder="چی به ذهنت رسید؟"></textarea>
-        <button class="go" id="noteSave">ذخیره</button>
-        <button class="skip" id="noteClose">بی‌خیال</button>
-      </div>
-    </div>
-
-    <div class="sheet" id="notesSheet" role="dialog" aria-modal="true" aria-labelledby="notesTitle" hidden>
-      <div class="sheet-head">
-        <strong id="notesTitle">یادداشت‌ها و هایلایت‌ها</strong>
-        <div>
-          <button class="b-ghost" id="notesExport">خروجی Markdown</button>
-          <button class="r-icon" id="notesClose"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>
-      </div>
-      <div class="notes-list" id="notesList"></div>
-    </div>
-
-    <div class="sheet" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
-      <div class="sheet-head">
-        <strong id="settingsTitle">تنظیمات مطالعه</strong>
-        <button class="r-icon" id="settingsClose" aria-label="بستن"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </div>
-      <div class="settings-body">
-        <div class="set-row">
-          <span class="set-label">نور صحنه</span>
-          <div class="set-chips" id="modeChips" role="group" aria-label="حالت نور">
-            <button type="button" class="set-chip" data-mode="0">روشن</button>
-            <button type="button" class="set-chip" data-mode="1">سپیا</button>
-            <button type="button" class="set-chip" data-mode="2">شب</button>
-          </div>
-        </div>
-        <div class="set-row">
-          <span class="set-label">روشنایی</span>
-          <input type="range" id="readerBright" min="60" max="140" step="5" value="100" aria-label="روشنایی صفحهٔ کتاب">
-          <span class="set-val" id="brightVal">۱۰۰٪</span>
-        </div>
-        <div class="set-row">
-          <span class="set-label">بزرگ‌نمایی و نور صفحه</span>
-          <span class="set-hint-inline">در نوار ابزار بالای کتابخوان</span>
-        </div>
-        <div class="set-row">
-          <span class="set-label">نمایشگر</span>
-          <button type="button" class="set-chip wide" id="readerEngine">تعویض نمایشگر</button>
-        </div>
-        <p class="set-hint" id="setHint">روشن برای روز، سپیا برای نور کم و شب برای مطالعه در تاریکی.</p>
-      </div>
-    </div>
+    <div id="readerHost"></div>
 
     <div class="overlay" id="goalOverlay" hidden>
       <div class="name-card" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
@@ -1002,6 +749,12 @@
         </h1>
         <p class="subtitle">روی یه کار تمرکز کن</p>
       </div>
+      <div class="header-actions">
+        <button class="header-avatar" aria-label="پروفایل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 19.5a7 7 0 0114 0"/></svg></button>
+        <button class="theme-btn" aria-label="تغییر تم">
+          <svg class="ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-arc="light" d="M12 3.2A8.8 8.8 0 0 1 19.6 14.5"/><path data-arc="warm" d="M18 18.2A8.8 8.8 0 0 1 6 18.2"/><path data-arc="dark" d="M4.4 14.5A8.8 8.8 0 0 1 12 3.2"/></svg>
+        </button>
+      </div>
     </header>
 
     <!-- Focus page card content is rendered by focus.js:
@@ -1009,6 +762,26 @@
          ended view (timer zero) or reflection. -->
     <div class="focus-page-card"></div>
 
+    <div class="focus-studio">
+      <section class="vibe-card focus-today-card" id="focusTodayCard" aria-label="آمار تمرکز امروز">
+        <div class="vibe-head">
+          <strong>تمرکز امروز</strong>
+          <span class="focus-today-badge" id="focusTodayBadge">آمادهٔ شروع</span>
+        </div>
+        <div class="focus-today-stats">
+          <div class="ft-stat">
+            <b id="focusTodayMin">۰</b>
+            <span>دقیقه تمرکز</span>
+          </div>
+          <div class="ft-stat">
+            <b id="focusTodayCount">۰</b>
+            <span>جلسهٔ کامل</span>
+          </div>
+        </div>
+      </section>
+
+      <details class="primary-disclosure" id="soundDisclosure">
+    <summary>صدا و موسیقی</summary>
     <div class="vibe-card">
       <div class="vibe-head">
         <strong>فضای تمرکز</strong>
@@ -1044,6 +817,8 @@
       </div>
       <div class="user-tracks" id="userTracks"></div>
     </div>
+    </details>
+    </div>
   </main>
 </div>
 
@@ -1056,6 +831,11 @@
           <svg class="underline" viewBox="0 0 120 12" fill="none"><path d="M2 8 Q 20 2 40 7 T 80 7 T 118 5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
         </h1>
         <p class="subtitle">شناسنامهٔ دفترچه‌ات</p>
+      </div>
+      <div class="header-actions">
+        <button class="theme-btn" aria-label="تغییر تم">
+          <svg class="ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-arc="light" d="M12 3.2A8.8 8.8 0 0 1 19.6 14.5"/><path data-arc="warm" d="M18 18.2A8.8 8.8 0 0 1 6 18.2"/><path data-arc="dark" d="M4.4 14.5A8.8 8.8 0 0 1 12 3.2"/></svg>
+        </button>
       </div>
     </header>
 
@@ -1072,41 +852,66 @@
         <button class="settings-btn" id="profileEditName">تغییر اسم</button>
       </div>
       <p class="profile-sub" id="profileSub"></p>
+      <div class="profile-passport-stats" aria-label="خلاصهٔ فعالیت">
+        <div class="pp-stat"><b id="profileStatRank">—</b><span>رتبه</span></div>
+        <div class="pp-stat"><b id="profileStatDone">۰</b><span>کار انجام‌شده</span></div>
+        <div class="pp-stat"><b id="profileStatFocus">۰</b><span>دقیقه تمرکز</span></div>
+      </div>
       <button class="photo-remove" id="photoRemove" type="button" hidden>حذف عکس</button>
       <p class="photo-hint" id="photoHint" role="status" aria-live="polite" hidden></p>
     </div>
 
     <div class="vibe-card char-card">
-      <div class="vibe-head"><strong>کاراکتر من</strong></div>
-      <button class="char-identity" id="charIdentity" type="button" aria-haspopup="dialog">
+      <div class="vibe-head"><strong>همدم دفتَرچه</strong></div>
+      <div class="char-identity" id="charIdentity">
         <span class="char-thumb" id="charThumb" aria-hidden="true"></span>
         <span class="char-id-text">
           <b id="charName">قورقوری</b>
           <span id="charSub">همدم دفتَرچه</span>
-          <span class="char-quote" id="charQuote"></span>
+          <button type="button" class="char-quote" id="charQuote" title="برای جملهٔ جدید کلیک کن"></button>
         </span>
-        <span class="char-change" aria-hidden="true">تغییر</span>
+      </div>
+    </div>
+
+        <!-- Badges live here now: one fewer page, and the same section the profile
+         card used to link to. js/achievementsview.js paints it. -->
+    <section class="vibe-card profile-achv" id="profileAchv" aria-label="نشان‌ها">
+      <div class="vibe-head">
+        <strong>نشان‌ها</strong>
+        <span class="achv-sub" id="achvSub"></span>
+      </div>
+      <div class="achv-summary" id="achvSummary"></div>
+      <div class="achv-rank" id="achvRank"></div>
+      <div id="achvNear"></div>
+      <div class="achv-tabs" id="achvTabs" role="tablist" aria-label="دستهٔ نشان‌ها"></div>
+      <div class="achv-list" id="achvList"></div>
+      <div class="stat-section achv-section" id="achvRecords"></div>
+      <div class="stat-section achv-section" id="achvWeek"></div>
+    </section>
+
+    <div class="profile-doors">
+      <button class="vibe-card entry-card" id="openStatsBtn" type="button">
+        <span class="vibe-head">
+          <span class="entry-title-wrap">
+            <span class="entry-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></svg></span>
+            <strong>آمار من</strong>
+          </span>
+          <span class="entry-go" aria-hidden="true">مشاهده</span>
+        </span>
+        <span class="entry-hint">نگاهی به هفت روز، ماه، سه‌ماهه، شش‌ماهه و یک‌سال گذشته — با کارت قابل اشتراک‌گذاری.</span>
+      </button>
+
+      <button class="vibe-card entry-card" id="openSettingsBtn" type="button">
+        <span class="vibe-head">
+          <span class="entry-title-wrap">
+            <span class="entry-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h8M18 8h2M4 16h2M10 16h10"/><circle cx="15" cy="8" r="2.4"/><circle cx="7" cy="16" r="2.4"/></svg></span>
+            <strong>تنظیمات</strong>
+          </span>
+          <span class="entry-go" aria-hidden="true">مشاهده</span>
+        </span>
+        <span class="entry-hint">رنگ و تم دفترچه، مرخصی پیوستگی، مدت تمرکز — و پاک‌کردن داده‌ها.</span>
       </button>
     </div>
-
-    <button class="vibe-card entry-card" id="openStatsBtn" type="button">
-      <span class="vibe-head"><strong>آمار من</strong><span class="entry-go" aria-hidden="true">مشاهده</span></span>
-      <span class="entry-hint">نگاهی به هفت روز، ماه، سه‌ماهه، شش‌ماهه و یک‌سال گذشته — با کارت قابل اشتراک‌گذاری.</span>
-    </button>
-
-    <div class="vibe-card">
-      <div class="vibe-head"><strong>نشان‌ها</strong></div>
-      <div class="achv-summary" id="achvSummary"></div>
-      <button class="achv-more" id="openAchvBtn" type="button">همهٔ نشان‌ها</button>
-    </div>
-
-    <!-- The settings live on a page of their own (see «Page 7» below): this is
-         the door to it, and it wears the same shape as the Stats door above so
-         the profile ends in two ways out rather than a wall of rows. -->
-    <button class="vibe-card entry-card" id="openSettingsBtn" type="button">
-      <span class="vibe-head"><strong>تنظیمات</strong><span class="entry-go" aria-hidden="true">مشاهده</span></span>
-      <span class="entry-hint">رنگ و تم دفترچه، مرخصی پیوستگی، مدت تمرکز — و پاک‌کردن داده‌ها.</span>
-    </button>
   </main>
 </div>
 
@@ -1130,6 +935,12 @@
         </h1>
         <p class="subtitle">دفترچه رو مال خودت کن</p>
       </div>
+      <div class="header-actions">
+        <button class="header-avatar" aria-label="پروفایل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 19.5a7 7 0 0114 0"/></svg></button>
+        <button class="theme-btn" aria-label="تغییر تم">
+          <svg class="ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-arc="light" d="M12 3.2A8.8 8.8 0 0 1 19.6 14.5"/><path data-arc="warm" d="M18 18.2A8.8 8.8 0 0 1 6 18.2"/><path data-arc="dark" d="M4.4 14.5A8.8 8.8 0 0 1 12 3.2"/></svg>
+        </button>
+      </div>
     </header>
 
     <div class="settings-tabs" role="tablist" aria-label="بخش‌های تنظیمات">
@@ -1137,11 +948,11 @@
         <span>عمومی</span>
       </button>
       <button type="button" class="settings-tab" role="tab" id="settingsTabThemes" aria-selected="false" aria-controls="settingsPanelThemes" data-settings-tab="themes" tabindex="-1">
-        <span>تم و دنیاها</span>
+        <span>تم‌ها</span>
         <small id="settingsThemeCount"></small>
       </button>
       <button type="button" class="settings-tab" role="tab" id="settingsTabUpdates" aria-selected="false" aria-controls="settingsPanelUpdates" data-settings-tab="updates" tabindex="-1">
-        <span>بررسی آپدیت</span>
+        <span>آپدیت</span>
         <small id="settingsUpdateBadge" class="settings-tab-badge" hidden>جدید</small>
       </button>
     </div>
@@ -1160,6 +971,14 @@
         <div class="settings-divider"></div>
         <div class="set-item">
           <div class="settings-row">
+            <span class="settings-label" id="fontLbl">فونت</span>
+            <div class="seg" id="fontSeg" role="radiogroup" aria-labelledby="fontLbl"></div>
+          </div>
+          <p class="settings-hint">فونت اسم دفترچه، تیترها و متن‌های عادی رو عوض می‌کنه.</p>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="set-item">
+          <div class="settings-row settings-switch-row">
             <span class="settings-label">کاهش انیمیشن‌ها</span>
             <div class="settings-value">
               <span id="motionText">خاموش</span>
@@ -1174,21 +993,23 @@
         <div class="vibe-head"><strong>پیوستگی و تمرکز</strong></div>
         <div class="set-item">
           <div class="settings-row">
+            <span class="settings-label">مدت هر نشست تمرکز</span>
+            <div class="settings-value">
+              <span id="profPomo"></span>
+              <button class="settings-btn" id="profPomoGoBtn" type="button">تغییر</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="set-item">
+          <div class="settings-row settings-switch-row">
             <span class="settings-label">مرخصی پیوستگی</span>
             <div class="settings-value">
               <span id="profFreezeText">روشن</span>
               <button class="switch" id="profFreezeBtn" type="button" role="switch" aria-checked="true" aria-label="مرخصی پیوستگی"></button>
             </div>
           </div>
-          <p class="settings-hint">هر ۳۰ روز فعال یه مرخصی می‌گیری (تا دو تا در انبار). اگه یه روز جا بمونی، خودش می‌پوشونه‌ش تا پیوستگیت نشکنه.</p>
-        </div>
-        <div class="settings-divider"></div>
-        <div class="set-item">
-          <div class="settings-row">
-            <span class="settings-label">مدت هر نشست تمرکز</span>
-            <div class="settings-value"><span id="profPomo"></span></div>
-          </div>
-          <p class="settings-hint">پیش‌فرض هر نشست؛ از خود صفحهٔ تمرکز عوضش کن.</p>
+          <p class="settings-hint">اگه یه روز جا بمونی، مرخصی خودکار می‌پوشونه‌ش تا پیوستگیت نشکنه.</p>
         </div>
       </div>
 
@@ -1209,75 +1030,13 @@
       </div>
 
 
-      <div class="vibe-card" id="cloudSyncCard">
-        <div class="vibe-head">
-          <strong>همگام‌سازی ابری و حساب کاربری</strong>
-          <span class="update-status-badge" id="syncAccountBadge">حالت مهمان</span>
-        </div>
-
-        <div class="sync-auth-guest" id="syncGuestView">
-          <p class="settings-hint">دفترچه بدون ورود هم ۱۰۰٪ آفلاین و کامل روی دستگاه خودت کار می‌کنه. برای همگام‌سازی کارها و پیشرفت مطالعه بین دستگاه‌ها، اختیاری وارد شو.</p>
-          <div class="sync-form-row">
-            <input type="text" class="sync-input" id="syncIdentifierInput" inputmode="email" autocomplete="username" placeholder="ایمیل یا شماره موبایل (مثلاً 09123456789)" aria-label="ایمیل یا شماره موبایل">
-            <button class="settings-btn settings-btn-primary" id="syncRequestOtpBtn" type="button">ارسال کد تایید</button>
-          </div>
-          <div class="sync-otp-step" id="syncOtpStep" hidden>
-            <div class="sync-form-row">
-              <input type="text" class="sync-input sync-otp-input" id="syncOtpInput" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="کد ۶ رقمی" aria-label="کد تایید ۶ رقمی">
-              <button class="settings-btn settings-btn-primary" id="syncVerifyOtpBtn" type="button">ورود و فعال‌سازی همگام‌سازی</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="sync-auth-user" id="syncUserView" hidden>
-          <div class="set-item">
-            <div class="settings-row">
-              <span class="settings-label">حساب متصل</span>
-              <span class="settings-value sync-user-id" id="syncUserIdentifier">—</span>
-            </div>
-            <div class="settings-row">
-              <span class="settings-label">وضعیت همگام‌سازی</span>
-              <span class="settings-value" id="syncStatusMeta">—</span>
-            </div>
-          </div>
-          <div class="sync-actions-row">
-            <button class="settings-btn settings-btn-primary" id="syncNowBtn" type="button">همگام‌سازی اکنون</button>
-            <button class="settings-btn danger" id="syncLogoutBtn" type="button">خروج از حساب</button>
-          </div>
-        </div>
-
-        <p class="settings-hint" id="syncFeedback" role="status" aria-live="polite"></p>
-      </div>
-
       <div class="vibe-card">
-        <div class="vibe-head"><strong>پشتیبان‌گیری و ماندگاری</strong></div>
-        <div class="set-item">
-          <div class="settings-row">
-            <span class="settings-label">ذخیرهٔ پایدار</span>
-            <div class="settings-value"><span id="persistStatusText">بررسی…</span></div>
-          </div>
-          <p class="settings-hint" id="persistHint">با فعال بودن ذخیرهٔ پایدار، مرورگر اطلاعات دفترچه را در کمبود حافظه پاک نمی‌کند.</p>
-        </div>
-        <div class="settings-divider"></div>
+        <div class="vibe-head"><strong>پشتیبان‌گیری</strong></div>
         <div class="set-item">
           <div class="settings-row">
             <span class="settings-label">گرفتن پشتیبان</span>
-            <button class="settings-btn" id="backupExport" type="button">دانلود</button>
+            <button class="settings-btn settings-btn-primary" id="backupExport" type="button">دانلود</button>
           </div>
-          <p class="settings-hint">کارها، پیوستگی، نشان‌ها، تنظیمات و پیشرفت کتاب‌ها توی یه فایل ذخیره می‌شن. خودِ فایل PDFها و موسیقی‌ها توش نیستن؛ PDFها رو از «پک PDF کتاب‌ها» پایین بگیر.</p>
-        </div>
-        <div class="settings-divider"></div>
-        <div class="set-item">
-          <div class="settings-row">
-            <span class="settings-label">پک PDF کتاب‌ها</span>
-            <button class="settings-btn" id="pdfPackExport" type="button">دانلود زیپ</button>
-          </div>
-          <div class="settings-row">
-            <span class="settings-label">برگرداندن PDFها</span>
-            <button class="settings-btn" id="pdfPackImport" type="button">انتخاب زیپ</button>
-          </div>
-          <p class="settings-hint" id="pdfPackStatus" role="status" aria-live="polite">یه زیپ معمولیه و PDFهات توشه. برای برگشتن، اول پشتیبان JSON رو برگردون تا کتاب‌ها توی لیست باشن، بعد این زیپ رو بده.</p>
-          <input type="file" id="pdfPackFile" accept=".zip,application/zip" hidden>
         </div>
         <div class="settings-divider"></div>
         <div class="set-item">
@@ -1285,9 +1044,22 @@
             <span class="settings-label">بازگردانی از پشتیبان</span>
             <button class="settings-btn" id="backupImport" type="button">انتخاب فایل</button>
           </div>
-          <p class="settings-hint" id="backupStatus" role="status" aria-live="polite">فایل معتبر که وارد شد، خودش می‌پرسه ادغام بشه یا جایگزین.</p>
-          <input type="file" id="backupFile" accept=".json,application/json" hidden>
+          <p class="settings-hint">کارها، تنظیمات، پیشرفت کتاب‌ها، فایل PDF و موسیقی توی یه فایل زیپ ذخیره می‌شن. پشتیبان JSON قدیمی هم هنوز برمی‌گرده.</p>
+          <p class="settings-hint settings-status" id="backupStatus" role="status" aria-live="polite">فایل معتبر که وارد شد، خودش می‌پرسه ادغام بشه یا جایگزین.</p>
+          <input type="file" id="backupFile" accept=".zip,.json,application/zip,application/json" hidden>
         </div>
+        <details class="settings-more">
+          <summary>گزینه‌های بیشتر پشتیبان و ذخیره‌سازی</summary>
+          <div class="settings-more-body">
+            <div class="set-item">
+              <div class="settings-row">
+                <span class="settings-label">ذخیرهٔ پایدار</span>
+                <div class="settings-value"><span id="persistStatusText">بررسی…</span></div>
+              </div>
+              <p class="settings-hint" id="persistHint">با فعال بودنش، مرورگر اطلاعات دفترچه رو تو کمبود حافظه پاک نمی‌کنه.</p>
+            </div>
+          </div>
+        </details>
       </div>
 
       <!-- The import decision, as its own dialog rather than a confirm() — the two
@@ -1310,42 +1082,33 @@
         </div>
       </div>
 
-      <div class="vibe-card">
-        <div class="vibe-head"><strong>راهنما و میانبرها</strong></div>
-        <div class="set-item">
-          <div class="settings-row">
-            <span class="settings-label">راهنمای دفترچه</span>
-            <button class="settings-btn" id="profTour" type="button">بریم</button>
-          </div>
-          <p class="settings-hint">تور کوتاهی که همه‌جای دفترچه رو نشون می‌ده — همونی که بار اول دیدی، از اول.</p>
-        </div>
-        <div class="settings-divider"></div>
-        <div class="set-item">
-          <div class="settings-row">
-            <span class="settings-label">کلیدهای میانبر صفحه‌کلید</span>
-            <button class="settings-btn" id="openShortcutsBtn" type="button">راهنما (؟)</button>
-          </div>
-          <p class="settings-hint">میانبرهای سریع برای ایجاد کار (N)، جستجو (/) و حرکت بین ردیف‌ها (J/K) با کیبورد.</p>
-        </div>
-      </div>
-
-      <div class="vibe-card" id="diagnosticsCard">
-        <div class="vibe-head"><strong>عیب‌یابی و گزارش خطا</strong></div>
-        <div class="set-item">
-          <div class="settings-row">
-            <span class="settings-label">گزارش خطاهای محلی</span>
-            <div style="display:flex;gap:6px">
-              <button class="settings-btn" id="copyDiagnosticsBtn" type="button">کپی گزارش</button>
-              <button class="settings-btn" id="clearDiagnosticsBtn" type="button">پاک کردن</button>
+      <details class="settings-more settings-advanced">
+        <summary>بیشتر: میانبرها، راهنما و عیب‌یابی</summary>
+        <div class="settings-more-body">
+          <div class="set-item">
+            <div class="settings-row">
+              <span class="settings-label">کلیدهای میانبر صفحه‌کلید</span>
+              <button class="settings-btn" id="openShortcutsBtn" type="button">راهنما</button>
             </div>
+            <p class="settings-hint">ایجاد کار (N)، جستجوی سراسری (/) یا Ctrl+K و حرکت بین ردیف‌ها (J/K).</p>
           </div>
-          <p class="settings-hint" id="diagnosticsHint">گزارش خطاهای اخیر بدون هیچ‌گونه اطلاعات شخصی یا ارتباط با سرور، فقط روی دستگاه شما نگه‌داری می‌شود.</p>
+          <div class="settings-divider"></div>
+          <div class="set-item">
+            <div class="settings-row">
+              <span class="settings-label">گزارش خطاهای محلی</span>
+              <div class="diag-actions">
+                <button class="settings-btn" id="copyDiagnosticsBtn" type="button">کپی گزارش</button>
+                <button class="settings-btn" id="clearDiagnosticsBtn" type="button">پاک کردن</button>
+              </div>
+            </div>
+            <p class="settings-hint" id="diagnosticsHint">گزارش خطاهای اخیر فقط روی دستگاه خودت می‌مونه و به سروری فرستاده نمی‌شه.</p>
+          </div>
         </div>
-      </div>
+      </details>
 
       <!-- The one destructive row stands alone, so it can never be reached by a
            thumb travelling towards a setting it actually wanted. -->
-      <div class="vibe-card">
+      <div class="vibe-card settings-danger-card">
         <div class="set-item">
           <div class="settings-row danger">
             <span class="settings-label">پاک‌کردن همهٔ داده‌ها</span>
@@ -1354,22 +1117,24 @@
           <p class="settings-hint">کارها، کتاب‌ها، موسیقی‌ها و تنظیمات پاک می‌شن. این کار برگشت‌پذیر نیست.</p>
         </div>
       </div>
-      <p class="settings-about">کار هاتو به دفتَرچه بسپار</p>
+      <p class="settings-about">کارهاتو به دفتَرچه بسپار</p>
     </div>
 
     <!-- ═══ Panel 2: Themes & Worlds ═══ -->
     <div class="settings-panel" data-settings-panel="themes" id="settingsPanelThemes" role="tabpanel" aria-labelledby="settingsTabThemes" hidden>
       <div class="vibe-card">
-        <div class="vibe-head"><strong>حالت نمایش و روشنایی</strong></div>
+        <div class="vibe-head">
+          <strong>تم و روشنایی</strong>
+          <span class="update-status-badge" id="activeThemeBadge" hidden></span>
+        </div>
         <div class="set-item">
-          <div class="settings-row">
+          <div class="settings-row settings-switch-row">
             <span class="settings-label">تم خودکار</span>
             <div class="settings-value">
               <span id="themeAutoText">غیرفعال</span>
               <button class="switch" id="themeAutoBtn" type="button" role="switch" aria-checked="false" aria-label="تم خودکار بر اساس تم سیستم"></button>
             </div>
           </div>
-          <p class="settings-hint">تغییر خودکار تم روشن و تیره مطابق با حالت تاریک/روشن گوشی یا مرورگر.</p>
         </div>
         <div class="settings-divider"></div>
         <div class="set-item">
@@ -1377,22 +1142,25 @@
             <span class="settings-label" id="themeModeLabel">حالت روشن / تیره</span>
             <div id="themeModeSwitch" aria-labelledby="themeModeLabel"></div>
           </div>
-          <p class="settings-hint">هر نیمه انتخاب خودش را به خاطر می‌سپارد.</p>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="set-item">
+          <div class="settings-row settings-row-theme">
+            <div class="theme-picker">
+              <div class="swatch-row" id="themeSwatches" role="radiogroup" aria-label="انتخاب تم و دنیا"></div>
+            </div>
+          </div>
+          <p class="settings-hint">تم‌های پایه همیشه بازن.</p>
         </div>
       </div>
 
-      <div class="vibe-card">
-        <div class="vibe-head"><strong>پوسته و اتمسفر</strong></div>
-        <div class="settings-row settings-row-theme">
-          <div class="theme-picker">
-            <div class="swatch-row" id="themeSwatches" role="radiogroup" aria-label="انتخاب تم و دنیا"></div>
-            <div class="fun-worlds-picker">
-              <div class="swatch-row" id="funWorldSwatches" role="radiogroup" aria-label="دنیاهای سینمایی و گیم"></div>
-            </div>
-          </div>
+      <details class="settings-more worlds-lab" id="worldsLab">
+        <summary>آزمایشگاه: دنیاهای تعاملی</summary>
+        <div class="settings-more-body">
+          <p class="settings-hint">هر دنیا با باز شدن نشان‌ها باز می‌شه و یک کارت تعاملی به صفحهٔ امروز اضافه می‌کنه.</p>
+          <div class="swatch-row" id="labSwatches" role="radiogroup" aria-label="انتخاب دنیای ویژه"></div>
         </div>
-        <p class="settings-hint">هفده تم: هفت تم پایه همیشه باز (دفترچه، فیروزه، کبالت، آرورا در روشن / لاجورد، گرافیت، شب‌شیشه در تیره) و ده دنیای ویژه که با نشان‌ها باز می‌شوند و هر کدام کارت تعاملی به صفحهٔ امروز می‌آورند.</p>
-      </div>
+      </details>
     </div>
 
     <!-- ═══ Panel 3: Updates & About ═══ -->
@@ -1404,6 +1172,7 @@
             <span class="settings-label">نسخهٔ فعلی</span>
             <div class="settings-value">
               <span id="profVersion"></span>
+              <span class="update-build-pill" id="profBuild" hidden></span>
               <span class="update-status-badge" id="updateStatusBadge">نصب‌شده</span>
             </div>
           </div>
@@ -1412,11 +1181,11 @@
         <div class="settings-divider"></div>
         <div class="set-item">
           <div class="settings-row">
-            <span class="settings-label" id="checkUpdateActionLabel">بررسی نسخه جدید</span>
+            <span class="settings-label" id="checkUpdateActionLabel">بررسی نسخهٔ جدید</span>
             <button class="settings-btn settings-btn-primary" id="checkUpdateBtn" type="button">بررسی آپدیت</button>
           </div>
-          <p class="settings-hint" id="checkUpdateStatus" role="status" aria-live="polite">با زدن دکمه، وضعیت انتشار نسخهٔ جدید دفتَرچه بررسی می‌شود.</p>
-          <div class="update-progress-wrap" id="checkUpdateProgress" hidden>
+          <p class="settings-hint" id="checkUpdateStatus" role="status" aria-live="polite">با زدن دکمه، وضعیت انتشار نسخهٔ جدید دفتَرچه بررسی می‌شه.</p>
+          <div class="update-progress-wrap" id="checkUpdateProgress" role="progressbar" aria-label="در حال بررسی یا نصب به‌روزرسانی" hidden>
             <div class="update-progress-bar">
               <div class="update-progress-fill"></div>
             </div>
@@ -1425,29 +1194,24 @@
       </div>
 
       <div class="vibe-card">
-        <div class="vibe-head"><strong>تازه‌ها و تغییرات</strong></div>
+        <div class="vibe-head"><strong>راهنما و تازه‌ها</strong></div>
         <div class="set-item">
           <div class="settings-row">
             <span class="settings-label">تازه‌های دفترچه</span>
             <button class="settings-btn" id="profNotes" type="button">ببین</button>
           </div>
-          <p class="settings-hint">هر بار دفترچه به‌روز می‌شه، این‌جا می‌تونی ببینی چی عوض شده.</p>
-        </div>
-      </div>
-
-      <div class="vibe-card">
-        <div class="vibe-head"><strong>راهنما و درباره</strong></div>
-        <div class="set-item">
-          <div class="settings-row">
-            <span class="settings-label">راهنمای دفترچه</span>
-            <button class="settings-btn" id="profTourUpdates" type="button">بریم</button>
-          </div>
-          <p class="settings-hint">مرور تور معرفی امکانات و بخش‌های مختلف دفترچه از ابتدا.</p>
         </div>
         <div class="settings-divider"></div>
-        <p class="settings-hint">دفتَرچه یک برنامهٔ یادداشت و کارهای روزانه است که کاملاً آفلاین و روی دستگاه شما کار می‌کند.</p>
+        <div class="set-item">
+          <div class="settings-row">
+            <span class="settings-label">تور معرفی</span>
+            <button class="settings-btn" id="profTourUpdates" type="button">بریم</button>
+          </div>
+          <p class="settings-hint">مرور دوبارهٔ تور کوتاه امکانات دفترچه.</p>
+        </div>
+        <p class="settings-hint">دفتَرچه یه دفترچهٔ یادداشت و کارهای روزانه‌ست که کاملاً آفلاین و روی دستگاه خودت کار می‌کنه.</p>
       </div>
-      <p class="settings-about">کار هاتو به دفتَرچه بسپار</p>
+      <p class="settings-about">کارهاتو به دفتَرچه بسپار</p>
     </div>
   </main>
 </div>
@@ -1493,6 +1257,16 @@
           <span class="study-parity-badge" id="studyWeekParityBadge" hidden></span>
         </div>
         <div class="study-sec-tools">
+          <div class="study-export-group" id="studyExportGroup" role="group" aria-label="خروجی برنامهٔ کلاسی">
+            <button type="button" class="study-export-btn" id="studyExportImgBtn" title="ذخیرهٔ برنامه به صورت تصویر PNG">
+              <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span>عکس</span>
+            </button>
+            <button type="button" class="study-export-btn" id="studyExportPdfBtn" title="ذخیرهٔ برنامه به صورت فایل PDF">
+              <svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3 3 3-3"/></svg>
+              <span>PDF</span>
+            </button>
+          </div>
           <div class="study-seg study-parity-seg" id="studyWeekParityFilter" role="group" aria-label="فیلتر زوج و فرد" hidden>
             <button type="button" class="study-seg-btn is-active" data-parity="all" aria-pressed="true">همه</button>
             <button type="button" class="study-seg-btn" data-parity="even" aria-pressed="false">زوج</button>
@@ -1527,135 +1301,8 @@
   </main>
 </div>
 
-<!-- ═══ Study Modals (placed before #dueOverlay so Jalali date picker stacks above) ═══ -->
-<div class="overlay" id="studyCourseDetailOverlay" hidden>
-  <div class="scd-card" id="studyCourseDetailCard" role="dialog" aria-modal="true" aria-labelledby="scdTitle">
-    <div class="scd-head">
-      <div>
-        <h2 id="scdTitle"></h2>
-        <p class="scd-meta" id="scdMeta"></p>
-      </div>
-      <div class="scd-head-acts">
-        <button type="button" class="scd-focus-btn" id="scdFocusBtn" title="شروع تمرکز روی کار این درس">شروع تمرکز</button>
-        <button type="button" class="r-icon" id="scdEditCourseBtn" aria-label="ویرایش درس"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button>
-        <button type="button" class="r-icon" id="scdCloseBtn" aria-label="بستن" data-autofocus><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </div>
-    </div>
-    <div class="scd-sec">
-      <h3 class="scd-sec-title">برنامهٔ کلاسی</h3>
-      <div class="scd-sessions" id="scdSessions"></div>
-    </div>
-    <div class="scd-sec">
-      <h3 class="scd-sec-title">کارها و تکالیف مرتبط</h3>
-      <ul class="scd-list" id="scdTasksList"></ul>
-      <form class="scd-quick-form" id="scdQuickTaskForm" autocomplete="off">
-        <input type="text" id="scdQuickTaskInput" maxlength="120" placeholder="+ افزودن کار جدید برای این درس…">
-        <button type="submit">افزودن</button>
-      </form>
-    </div>
-    <div class="scd-sec">
-      <h3 class="scd-sec-title">جزوه‌ها و کتاب‌های PDF</h3>
-      <ul class="scd-list" id="scdBooksList"></ul>
-      <div id="scdBookLinkRow" hidden>
-        <select id="scdBookLinkSelect" class="te-select" aria-label="اتصال کتاب به این درس"></select>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="overlay" id="studyCourseFormOverlay" hidden>
-  <form class="scf-card" id="studyCourseForm" role="dialog" aria-modal="true" aria-labelledby="scfHeading" novalidate>
-    <div class="scf-head">
-      <h2 id="scfHeading">افزودن درس جدید</h2>
-      <button type="button" class="r-icon" id="scfCloseBtn" aria-label="بستن"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div>
-    <label class="te-label" for="scfName">نام درس</label>
-    <input type="text" id="scfName" class="te-input" data-autofocus maxlength="80" autocomplete="off" placeholder="مثلاً ساختمان داده‌ها">
-    <p class="te-error" id="scfError" role="alert" hidden>نام درس نمی‌تونه خالی باشه.</p>
-
-    <div class="scf-grid-2" id="scfCodeCreditsRow">
-      <div>
-        <label class="te-label" for="scfCode">کد درس (اختیاری)</label>
-        <input type="text" id="scfCode" class="te-input" maxlength="24" autocomplete="off" placeholder="CE-204">
-      </div>
-      <div>
-        <label class="te-label" for="scfCredits">تعداد واحد</label>
-        <input type="number" id="scfCredits" class="te-input" min="0" max="12" inputmode="numeric" placeholder="۳">
-      </div>
-    </div>
-
-    <label class="te-label" id="scfInstructorLabel" for="scfInstructor">نام استاد (اختیاری)</label>
-    <input type="text" id="scfInstructor" class="te-input" maxlength="60" autocomplete="off" placeholder="دکتر …">
-
-    <div class="te-field">
-      <span class="te-label">رنگ نشانگر</span>
-      <div class="scf-colors" id="scfColors" role="radiogroup" aria-label="رنگ درس"></div>
-    </div>
-
-    <div class="scf-grid-2">
-      <div>
-        <span class="te-label">تاریخ امتحان (اختیاری)</span>
-        <div class="te-due">
-          <button type="button" class="te-chip" id="scfExamDateBtn">انتخاب تاریخ امتحان…</button>
-          <button type="button" class="te-chip te-clear" id="scfExamDateClear" hidden>پاک کردن</button>
-        </div>
-      </div>
-      <div>
-        <label class="te-label" for="scfExamTime">ساعت امتحان (اختیاری)</label>
-        <input type="text" id="scfExamTime" class="te-input" dir="ltr" maxlength="5" inputmode="numeric" placeholder="09:00">
-        <div class="scf-time-presets" id="scfExamTimePresets">
-          <button type="button" class="scf-preset-chip" data-time="08:00">۰۸:۰۰</button>
-          <button type="button" class="scf-preset-chip" data-time="10:30">۱۰:۳۰</button>
-          <button type="button" class="scf-preset-chip" data-time="13:30">۱۳:۳۰</button>
-          <button type="button" class="scf-preset-chip" data-time="15:30">۱۵:۳۰</button>
-        </div>
-        <p class="te-error" id="scfExamTimeError" role="alert" hidden></p>
-      </div>
-    </div>
-
-    <div class="scf-grid-2">
-      <div>
-        <label class="te-label" for="scfExamKind">نوع امتحان (اختیاری)</label>
-        <input type="text" id="scfExamKind" class="te-input" maxlength="24" autocomplete="off" placeholder="مثلاً میان‌ترم">
-        <div class="scf-time-presets" id="scfExamKindPresets"></div>
-      </div>
-      <div>
-        <label class="te-label" for="scfExamScope">مباحث امتحان (اختیاری)</label>
-        <input type="text" id="scfExamScope" class="te-input" maxlength="120" autocomplete="off" placeholder="فصل ۱ تا ۴">
-      </div>
-    </div>
-
-    <div class="te-field">
-      <span class="te-label">جلسات هفتگی (شنبه تا جمعه)</span>
-      <div class="scf-sess-builder">
-        <div class="scf-bell-presets" id="scfBellPresets" hidden></div>
-        <div class="scf-sess-row">
-          <select id="scfSessDay" class="te-select" aria-label="روز هفته"></select>
-          <select id="scfSessFrom" class="te-select" aria-label="ساعت شروع"></select>
-          <select id="scfSessTo" class="te-select" aria-label="ساعت پایان"></select>
-        </div>
-        <div class="scf-sess-row2">
-          <input type="text" id="scfRoomInput" class="te-input" maxlength="40" placeholder="نام کلاس یا دانشکده (اختیاری)">
-          <select id="scfSessParity" class="te-select scf-parity-select" aria-label="تناوب هفته">
-            <option value="all">هر هفته</option>
-            <option value="even">هفتهٔ زوج</option>
-            <option value="odd">هفتهٔ فرد</option>
-          </select>
-          <button type="button" class="te-chip" id="scfAddSessionBtn">+ جلسه</button>
-        </div>
-        <p class="te-error" id="scfSessError" role="alert" hidden></p>
-        <p class="scf-conflict-warn" id="scfSessWarning" role="status" hidden></p>
-        <div class="scf-sess-list" id="scfSessionsList"></div>
-      </div>
-    </div>
-
-    <div class="te-actions">
-      <button type="submit" class="go" id="scfSaveBtn">ذخیرهٔ درس</button>
-      <button type="button" class="skip" id="scfCancelBtn">انصراف</button>
-      <button type="button" class="te-chip te-clear" id="scfDeleteBtn" hidden>حذف درس</button>
-    </div>
-  </form>
-</div>
+<!-- Study modals are injected here on the first visit to the page (js/study-markup.js). -->
+<div id="studyHost"></div>
 
 <!-- ═══ Jalali Due-Date Picker ═══ -->
 <div class="overlay" id="dueOverlay" hidden>
@@ -1664,17 +1311,6 @@
     <p>تاریخ شمسی را انتخاب کن</p>
     <div id="dueCal"></div>
     <button class="skip" id="dueClose">بستن</button>
-  </div>
-</div>
-
-<!-- ═══ Character Picker (the companion, not the profile photo) ═══ -->
-<div class="overlay" id="avatarOverlay" hidden>
-  <div class="name-card avatar-card" role="dialog" aria-modal="true" aria-labelledby="avatarTitle">
-    <h2 id="avatarTitle">کاراکترت رو انتخاب کن</h2>
-    <p>کاراکترهای اختصاصی دفتَرچه — همدمِ روزهای تو</p>
-    <div class="avatar-grid" id="avatarGrid" role="radiogroup" aria-labelledby="avatarTitle"></div>
-    <button class="go" id="avatarApply" disabled>انتخاب</button>
-    <button class="skip" id="avatarClose">بستن</button>
   </div>
 </div>
 
@@ -1691,13 +1327,12 @@
         <h1>تقویم
           <svg class="underline" viewBox="0 0 120 12" fill="none"><path d="M2 8 Q 20 2 40 7 T 80 7 T 118 5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
         </h1>
-        <p class="subtitle">هفته و ماه، روزها و مناسبت‌هایشان — یه نگاه، بی‌شلوغی.</p>
+        <p class="subtitle">ماه و روزها، مناسبت‌ها و برنامه‌ریزی هر روز — یه نگاه، بی‌شلوغی.</p>
       </div>
       <div class="header-actions">
-        <button class="header-avatar" aria-label="پروفایل"></button>
+        <button class="header-avatar" aria-label="پروفایل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M5 19.5a7 7 0 0114 0"/></svg></button>
         <button class="theme-btn" aria-label="تغییر تم">
-          <svg class="moon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg>
-          <svg class="sun" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="ring-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-arc="light" d="M12 3.2A8.8 8.8 0 0 1 19.6 14.5"/><path data-arc="warm" d="M18 18.2A8.8 8.8 0 0 1 6 18.2"/><path data-arc="dark" d="M4.4 14.5A8.8 8.8 0 0 1 12 3.2"/></svg>
         </button>
       </div>
     </header>
@@ -1718,7 +1353,10 @@
       <!-- The month's occasions follow the calendar, the way a diary prints them
            on the page under its grid: read after the dates, not beside them. -->
       <section class="pcal-month" id="calMonthList">
-        <h2 class="pcal-month-title" id="calMonthTitle"></h2>
+        <div class="pcal-month-head">
+          <h2 class="pcal-month-title" id="calMonthTitle"></h2>
+          <span class="pcal-month-count" id="calMonthCount" hidden></span>
+        </div>
         <ul class="pcal-list" id="calList"></ul>
         <p class="pcal-note" id="calNote"></p>
       </section>
@@ -1827,9 +1465,16 @@
 <!-- ═══ Side Rail Navigation (Desktop >= 1024px) ═══ -->
 <aside class="side-rail" id="sideRail" aria-label="ناوبری اصلی">
   <div class="side-rail-brand">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>
+    <span class="book-emblem" aria-hidden="true"></span>
     <span>دفتَرچه</span>
   </div>
+  <button type="button" class="rail-search-btn" id="railSearchBtn" aria-label="جستجوی سراسری" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+    <span class="rail-search-label">جستجو</span>
+    <kbd>Ctrl K</kbd>
+  </button>
+  <div class="side-rail-scroll">
+  <span class="rail-caption">صفحه‌های دفتر</span>
   <div class="side-rail-group">
   <button class="nav-tab active" data-page="today">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
@@ -1874,10 +1519,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></svg>
           <span>آمار من</span>
         </button>
-        <button class="nav-tab" data-page="achv">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="M8.5 14.2L7 21l5-2.6L17 21l-1.5-6.8"/></svg>
-          <span>نشان‌ها</span>
-        </button>
         <button class="nav-tab" data-page="profile">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5v-1a5.5 5.5 0 015.5-5.5h4a5.5 5.5 0 015.5 5.5v1"/></svg>
           <span>پروفایل</span>
@@ -1889,37 +1530,50 @@
       </div>
     </div>
   </div>
+  </div>
 </aside>
 
 <nav class="bottom-nav" id="bottomNav">
   <button class="nav-tab active" data-page="today">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+    <svg class="nav-ico nav-ico-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+    <svg class="nav-ico nav-ico-fill" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.8" fill="currentColor"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
     <span>امروز</span>
   </button>
   <button class="nav-tab" data-page="tasks">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+    <svg class="nav-ico nav-ico-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+    <svg class="nav-ico nav-ico-fill" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4.5" fill="currentColor"/><path d="M7.5 12.2l3 3L16.5 9" fill="none" stroke="var(--color-surface)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>کارها</span>
   </button>
   <button class="nav-tab" data-page="focus">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+    <svg class="nav-ico nav-ico-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+    <svg class="nav-ico nav-ico-fill" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor"/><path d="M12 7v5.3l3.6 2.1" fill="none" stroke="var(--color-surface)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>تمرکز</span>
   </button>
   <button class="nav-tab" data-page="library">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+    <svg class="nav-ico nav-ico-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+    <svg class="nav-ico nav-ico-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" fill="currentColor"/><path d="M7.2 3.5v17M10 7h6M10 11h4" fill="none" stroke="var(--color-surface)" stroke-width="2" stroke-linecap="round"/></svg>
     <span class="nav-label">کتابخانه</span>
   </button>
   <button class="nav-tab nav-tab-more" data-page="more" aria-haspopup="dialog" aria-controls="moreSheet" aria-expanded="false">
-    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+    <svg class="nav-ico nav-ico-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+    <svg class="nav-ico nav-ico-fill" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
     <span>بیشتر</span>
   </button>
 </nav>
 
 <div class="sheet more-sheet" id="moreSheet" role="dialog" aria-modal="true" aria-labelledby="moreTitle" hidden>
+  <div class="more-grab" id="moreGrab" aria-hidden="true"></div>
   <div class="sheet-head">
     <strong id="moreTitle">بیشتر</strong>
     <button class="r-icon" id="moreClose" aria-label="بستن"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="more-list" id="moreList">
+    <button class="more-search-trigger" type="button" id="moreSearchBtn" aria-label="جستجوی سراسری" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      <span class="rail-search-label">جستجو در همه‌چیز</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+    <p class="more-group-label">برنامه و یادداشت</p>
     <button class="more-item" type="button" data-page="calendar">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M14.5 13.5h2M7.5 16.5h2M14.5 16.5h2"/></svg>
       <span class="more-item-name">تقویم</span>
@@ -1935,20 +1589,16 @@
       <span class="more-item-name">ژورنال</span>
       <span class="more-item-hint">خاطره‌های روزانه، عکس‌ها و مرور گذشته</span>
     </button>
+    <p class="more-group-label">من و تنظیمات</p>
     <button class="more-item" type="button" data-page="stats">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/></svg>
       <span class="more-item-name">آمار من</span>
       <span class="more-item-hint">نگاهی به عملکرد و کارت قابل اشتراک</span>
     </button>
-    <button class="more-item" type="button" data-page="achv">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="M8.5 14.2L7 21l5-2.6L17 21l-1.5-6.8"/></svg>
-      <span class="more-item-name">نشان‌ها</span>
-      <span class="more-item-hint">دستاوردهایی که جمع کردی</span>
-    </button>
     <button class="more-item" type="button" data-page="profile">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5v-1a5.5 5.5 0 015.5-5.5h4a5.5 5.5 0 015.5 5.5v1"/></svg>
       <span class="more-item-name">پروفایل</span>
-      <span class="more-item-hint">نام، عکس و کاراکترت</span>
+      <span class="more-item-hint">نام، عکس و نشان‌ها</span>
     </button>
     <button class="more-item" type="button" data-page="settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h8M18 8h2M4 16h2M10 16h10"/><circle cx="15" cy="8" r="2.4"/><circle cx="7" cy="16" r="2.4"/></svg>
@@ -1994,6 +1644,10 @@
         <button type="button" class="te-chip te-clear" id="teDueClear" hidden>برداشتن مهلت</button>
       </div>
     </div>
+    <!-- Fewer fields on the first look: the title is what most edits change,
+         so time, duration, repeat, course and subtasks wait behind one summary. -->
+    <details class="te-more" id="teMore">
+      <summary>زمان، تکرار و زیرکارها</summary>
     <div class="te-field">
       <span class="te-label" id="teTimeLbl">ساعت و بازهٔ زمانی</span>
       <div class="te-group" role="radiogroup" aria-labelledby="teTimeLbl" id="teTime"></div>
@@ -2027,6 +1681,7 @@
         <button type="button" class="te-chip" id="teSubAddBtn">افزودن</button>
       </div>
     </div>
+    </details>
     <div class="te-actions">
       <button type="submit" class="go" id="teSave">ذخیره</button>
       <button type="button" class="skip" id="teCancel">انصراف</button>
@@ -2118,77 +1773,20 @@
      declaring anything of its own. The image is a real <img> of the rendered
      card, so the reader sees exactly what leaves the app — and a long-press can
      save it where sharing is unavailable. -->
-<div class="overlay" id="shareSheet" hidden>
-  <div class="share-panel" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
-    <div class="sheet-head">
-      <strong id="shareTitle">کارت آمار</strong>
-      <button class="r-icon" id="shareClose" aria-label="بستن"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div>
-    <div class="share-body">
-      <div class="share-preview" id="sharePreview">
-        <img id="shareImg" alt="کارت آمار دفتَرچه" hidden>
-        <span class="share-spinner" id="shareSpinner" aria-hidden="true" hidden></span>
-      </div>
-      <!-- The card's settings: a shape row, a colour row, an accent row and the
-           numbers row, all built by js/sharecard.js from the same lists the
-           painter reads — so the chips on screen are exactly the cards that can
-           be drawn. A colour chip wears its palette as data-palette, which is
-           what paints its dot and what the canvas reads its colours from — the
-           palette table itself is in css/base.css, and the interface's own
-           themes are cut from it too.
-           Each field is one label over one grid; the column count is the
-           field's own (data-cols), the shape row wears the segmented variant
-           (is-seg), and the numbers row — the only group holding several
-           answers, a checkbox rather than a radio — carries the count of its
-           slots and the one-line rule that a fourth pick takes the oldest
-           one's place rather than being refused. -->
-      <div class="share-style">
-        <div class="pick-field is-seg" data-cols="3">
-          <div class="pick-head"><span class="pick-label" id="shareLayoutLabel">شکل کارت</span></div>
-          <div class="pick-row" id="shareLayoutChips" role="radiogroup" aria-labelledby="shareLayoutLabel"></div>
-        </div>
-        <div class="pick-field" data-cols="4">
-          <div class="pick-head"><span class="pick-label" id="shareThemeLabel">رنگ</span></div>
-          <div class="pick-row" id="shareThemeChips" role="radiogroup" aria-labelledby="shareThemeLabel"></div>
-        </div>
-        <div class="pick-field" data-cols="3">
-          <div class="pick-head"><span class="pick-label" id="shareAccentLabel">لهجهٔ رنگ</span></div>
-          <div class="pick-row" id="shareAccentChips" role="radiogroup" aria-labelledby="shareAccentLabel"></div>
-        </div>
-        <div class="pick-field" data-cols="2">
-          <div class="pick-head">
-            <span class="pick-label" id="shareMetricsLabel">عددهای کارت</span>
-            <span class="pick-count" id="shareMetricsCount" aria-live="polite"></span>
-          </div>
-          <div class="pick-row" id="shareMetricsChips" role="group" aria-labelledby="shareMetricsLabel" aria-describedby="shareMetricsHint"></div>
-          <p class="pick-hint" id="shareMetricsHint">تا سه عدد کنار عدد اصلی می‌آد؛ انتخاب چهارم جای قبلی رو می‌گیره.</p>
-        </div>
-      </div>
-      <!-- The two deliveries stay within reach while the settings above scroll:
-           the panel is taller than the phone it opens on, and deciding to send
-           the card should not mean scrolling to its end first. -->
-      <div class="share-footer">
-        <p class="share-note" id="shareNote" role="status"></p>
-        <div class="share-actions">
-          <button type="button" class="share-go" id="shareGo">اشتراک‌گذاری</button>
-          <button type="button" class="share-ghost" id="shareDownload">ذخیرهٔ عکس</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-<!-- ═══ Keyboard Shortcuts Cheat-Sheet ═══ -->
 <div class="overlay" id="shortcutsOverlay" hidden>
   <div class="name-card shortcuts-card sheet-paper" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
     <h2 id="shortcutsTitle">کلیدهای میانبر صفحه‌کلید</h2>
     <div class="shortcuts-table">
-      <div class="shortcut-row"><kbd>N</kbd><span>افزودن کار جدید</span></div>
-      <div class="shortcut-row"><kbd>/</kbd><span>جستجو بین کارها</span></div>
-      <div class="shortcut-row"><kbd>J</kbd><span>انتخاب ردیف بعدی</span></div>
-      <div class="shortcut-row"><kbd>K</kbd><span>انتخاب ردیف قبلی</span></div>
-      <div class="shortcut-row"><kbd>Alt</kbd><span>+ ↑ / ↓ جابه‌جایی ردیف انتخاب‌شده</span></div>
+      <div class="shortcut-row"><kbd>N / Q</kbd><span>افزودن کار جدید</span></div>
+      <div class="shortcut-row"><kbd>Ctrl+K /</kbd><span>جستجو و پالت فرمان سراسری</span></div>
+      <div class="shortcut-row"><kbd>G → I / U</kbd><span>صندوق ورودی / پیش‌رو</span></div>
+      <div class="shortcut-row"><kbd>G → T / C</kbd><span>امروز / تقویم</span></div>
+      <div class="shortcut-row"><kbd>J / K</kbd><span>انتخاب ردیف بعدی / قبلی</span></div>
+      <div class="shortcut-row"><kbd>X</kbd><span>تیک زدن ردیف انتخاب‌شده</span></div>
+      <div class="shortcut-row"><kbd>Shift+T</kbd><span>چرخش تم (روشن / کاغذ گرم / تیره)</span></div>
+      <div class="shortcut-row"><kbd>Alt+↑/↓</kbd><span>جابه‌جایی ردیف انتخاب‌شده</span></div>
       <div class="shortcut-row"><kbd>؟</kbd><span>نمایش این راهنما</span></div>
-      <div class="shortcut-row"><kbd>Esc</kbd><span>بستن پنجره‌ها و منوها</span></div>
+      <div class="shortcut-row"><kbd>Esc</kbd><span>بستن پنجره‌ها و پنل‌ها</span></div>
     </div>
     <button class="skip" id="shortcutsClose" type="button">متوجه شدم</button>
   </div>

@@ -7,10 +7,9 @@
    comparable days, not a whole year. */
 
 import { state } from './state.js';
-import { $, faNum, dayKey, parseDurationMin } from './utils.js';
+import { $, faNum, dayKey, parseDurationMin, esc } from './utils.js';
 import { getHistory } from './focushistory.js';
 import { qorqoriMarkup } from './qorqori.js';
-import { fekrbazMarkup } from './fekrbaz.js';
 
 /* ── Sample-size rules (centralized — no magic numbers elsewhere) ── */
 const MIN_SAMPLES = 3;      // below this: no pattern at all
@@ -24,7 +23,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const validTs = t => Number.isFinite(t) && t > 0;
 
 function normalizeTask(t) {
-  if (!t || typeof t !== 'object') return null;
+  if (!t || typeof t !== 'object' || t.deletedAt) return null;
   const text = typeof t.text === 'string' ? t.text.trim() : '';
   if (!text) return null;
   return {
@@ -34,6 +33,7 @@ function normalizeTask(t) {
     durationMin: parseDurationMin(t.durationMin),
     created: validTs(Number(t.created)) ? Number(t.created) : null,
     doneAt: t.done && validTs(Number(t.doneAt)) ? Number(t.doneAt) : null,
+    deletedAt: null,
   };
 }
 
@@ -76,7 +76,9 @@ export function computeInsights(now = Date.now()) {
   const windowStart = now - 6 * DAY_MS - (new Date(now).getHours() * 3600 + new Date(now).getMinutes() * 60 + new Date(now).getSeconds()) * 1000;
 
   const tasks = (Array.isArray(state.tasks) ? state.tasks : [])
-    .map(normalizeTask).filter(t => t && !t.deletedAt);
+    .filter(t => t && !t.deletedAt)
+    .map(normalizeTask)
+    .filter(Boolean);
 
   const created7 = tasks.filter(t => t.created !== null && t.created >= windowStart && t.created <= now);
   const done7 = tasks.filter(t => t.doneAt !== null && t.doneAt >= windowStart && t.doneAt <= now);
@@ -293,10 +295,8 @@ export function renderInsights() {
   const list = $('#insightsList');
   if (list) {
     list.innerHTML = insights.map(i => {
-      const char = i.focusRelated
-        ? fekrbazMarkup('thinking')
-        : (i.khabalo ? '' : qorqoriMarkup('thinking'));
-      return `<div class="insight-card">${char ? `<span class="insight-char" aria-hidden="true">${char}</span>` : ''}<p>${i.text}</p></div>`;
+      const char = i.khabalo ? '' : qorqoriMarkup('thinking');
+      return `<div class="insight-card">${char ? `<span class="insight-char" aria-hidden="true">${char}</span>` : ''}<p>${esc(i.text)}</p></div>`;
     }).join('');
   }
   /* Suggestion */

@@ -108,11 +108,15 @@ function getTodayFocusMinutes(todayKeyStr) {
 }
 
 function setSaveStatus(text, stateClass = '') {
-  const el = $('#journalSaveStatus');
-  if (!el) return;
-  el.textContent = text;
-  el.classList.remove('saving', 'saved');
-  if (stateClass) el.classList.add(stateClass);
+  /* The same note is written on the journal page and on Today's small editor:
+     a note saved on one is visibly saved on the other. */
+  for (const sel of ['#journalSaveStatus', '#todayNoteStatus']) {
+    const el = $(sel);
+    if (!el) continue;
+    el.textContent = text;
+    el.classList.remove('saving', 'saved');
+    if (stateClass) el.classList.add(stateClass);
+  }
 }
 
 function persistDayEntry({ title, text, photos, promptId, mood, starred } = {}, key = activeDateKey()) {
@@ -205,8 +209,7 @@ export function renderJournal() {
   const todayKeyStr = currentTodayKey();
   const existing = getEntryForDay(todayKeyStr);
   const badge = $('#journalPreviewBadge');
-  const snippetEl = $('#todayJournalSnippet');
-  const openBtn = $('#todayJournalOpenBtn');
+  const noteEl = $('#todayNoteInput');
   const memories = findPastMemories(getJournalMap(), todayKeyStr);
 
   const hasNote = existing && hasJournalContent(existing);
@@ -228,23 +231,19 @@ export function renderJournal() {
     }
   }
 
-  if (snippetEl) {
-    if (hasNote) {
-      const previewSrc = existing.title || existing.text.trim() || `${faNum(photoLen)} عکس ثبت شده برای امروز`;
-      snippetEl.textContent = previewSrc.length > 88 ? previewSrc.slice(0, 88).trim() + '…' : previewSrc;
-    } else if (memories.length > 0) {
-      const m = memories[0];
-      const memText = m.title || m.text.trim();
-      const short = memText.length > 68 ? memText.slice(0, 68).trim() + '…' : memText;
-      snippetEl.textContent = `${m.label}: «${short}»`;
-    } else {
-      snippetEl.textContent = 'خاطره‌های امروز، اتفاق‌های قشنگ یا عکس‌هات رو بنویس…';
-    }
+  /* Today's note is written in place. The box is only refilled when the reader
+     is not typing in it, so a refresh after every save never moves the caret. */
+  if (noteEl && document.activeElement !== noteEl) {
+    const note = existing?.text || '';
+    if (noteEl.value !== note) noteEl.value = note;
   }
-
-  if (openBtn) {
-    const labelSpan = openBtn.querySelector('span');
-    if (labelSpan) labelSpan.textContent = hasNote ? 'مشاهده و ادامه' : 'نوشتن';
+  if (noteEl && !hasNote && memories.length > 0) {
+    const m = memories[0];
+    const memText = m.title || m.text.trim();
+    const short = memText.length > 68 ? memText.slice(0, 68).trim() + '…' : memText;
+    noteEl.placeholder = `${m.label}: «${short}»`;
+  } else if (noteEl) {
+    noteEl.placeholder = 'امروز چطور بود؟ هر چی می‌خوای همین‌جا بنویس…';
   }
 
   const wdBtn = $('#windDownTrigger');
@@ -1087,16 +1086,36 @@ export function initJournal(providers = {}) {
 
   state.journal = normalizeJournalMap(getJournalMap());
 
+  /* ── Today's note, written where it is read ──
+     The card on Today used to be a door only. Now the note itself is typed here
+     and saved to the same journal entry the journal page edits: one debounce,
+     one flush on blur, one record. */
+  const noteInput = $('#todayNoteInput');
+  let noteTimer = null;
+  const flushTodayNote = () => {
+    if (!noteInput) return;
+    clearTimeout(noteTimer);
+    noteTimer = null;
+    const key = currentTodayKey();
+    const cur = getEntryForDay(key);
+    const val = noteInput.value;
+    if ((cur?.text || '') !== val) persistDayEntry({ text: val }, key);
+  };
+  noteInput?.addEventListener('input', () => {
+    if (!noteTimer) setSaveStatus('در حال نوشتن…', 'saving');
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(flushTodayNote, 500);
+  });
+  noteInput?.addEventListener('blur', flushTodayNote);
+
   const openJournal = () => {
+    flushTodayNote();
     editingDateKey = null;
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('navigate', { detail: 'journal' }));
     }
   };
   $('#todayJournalOpenBtn')?.addEventListener('click', openJournal);
-  $('#todayJournalCard')?.addEventListener('click', e => {
-    if (!e.target.closest('#todayJournalOpenBtn')) openJournal();
-  });
 
   $('#windDownTrigger')?.addEventListener('click', openWindDownModal);
 

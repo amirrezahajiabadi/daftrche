@@ -5,7 +5,7 @@ import { normalizeStudyData } from './study-logic.js';
 import { showNotice } from './dialog.js';
 import { LIB_ICONS } from './constants.js';
 import { openChipPicker } from './taskedit.js';
-import { buildZip, readZip, looksLikePdf } from './pdfpack.js';
+import { looksLikePdf } from './pdfpack.js';
 import { notify } from './bus.js';
 import { mountSelectMenu, SORT_ICON } from './pickmenu.js';
 
@@ -76,33 +76,30 @@ export async function getBookBlob(id) {
     q.onerror = () => res(null);
   });
 }
-/* ── PDF pack (js/pdfpack.js) ──
-   The JSON backup carries the book list and progress but not the files. These two
-   carry the files: every book's PDF into one zip, and back again. A file goes back
-   only to a book the list already knows (restore the JSON backup first) and only
-   when that book has no file yet — nothing here overwrites a PDF that is present. */
-export async function exportBookPack() {
-  const entries = []; let missing = 0;
+/* ── Book files for the full backup (js/fullbackup.js) ──
+   The page hands every stored PDF to the zip builder, and puts the zip's PDFs
+   back here. A file goes back only to a book the list already knows (the JSON
+   inside the zip restores that list first) and only when that book has no file
+   yet — nothing here overwrites a PDF that is present. */
+export async function listBookFiles() {
+  const files = [];
   for (const b of books) {
     const blob = await getBookBlob(b.id);
-    if (blob) entries.push({ name: `${b.id}.pdf`, blob }); else missing++;
+    if (blob) files.push({ id: b.id, blob });
   }
-  if (!entries.length) return { blob: null, count: 0, missing };
-  return { blob: await buildZip(entries), count: entries.length, missing };
+  return files;
 }
-export async function importBookPack(file) {
-  const entries = await readZip(file);
-  const res = { restored: 0, had: 0, unknown: 0, bad: 0 };
-  for (const { name, blob } of entries) {
-    const m = /^([^/\\]+)\.pdf$/i.exec(name);
-    const book = m && getBook(m[1]);
-    if (!book) { res.unknown++; continue; }
-    if (await getBookBlob(book.id)) { res.had++; continue; }
-    if (!(await looksLikePdf(blob))) { res.bad++; continue; }
-    await putBook({ id: book.id, blob });
-    res.restored++;
+/* Returns the number of PDFs written. A file with no book on the list, or one
+   the book already has, is skipped. */
+export async function restoreBookFiles(files) {
+  let restored = 0;
+  for (const f of Array.isArray(files) ? files : []) {
+    const book = f && f.id ? getBook(f.id) : null;
+    if (!book || !f.blob || (await getBookBlob(book.id)) || !(await looksLikePdf(f.blob))) continue;
+    await putBook({ id: book.id, blob: f.blob });
+    restored++;
   }
-  return res;
+  return restored;
 }
 
 /* A put that fails (a full quota, a storage layer refusing to write) used to
@@ -239,6 +236,10 @@ let renameBookId = null;
 function updateLibraryStats() {
   const bar = $('#libraryStatsBar');
   if (!bar) return;
+  const disclosure = $('#shelfStatsDisclosure');
+  const bento = $('#libHeroBento');
+  if (disclosure) disclosure.hidden = !books.length;
+  if (bento) bento.hidden = !books.length;
   if (!books.length) {
     bar.hidden = true;
     return;
@@ -278,6 +279,7 @@ let lastShelfSig = '';
 
 /* ── Shelf + Currently Reading ── */
 export function renderShelf(force = false) {
+  if (typeof document === 'undefined') return;
   updateLibraryStats();
   const ctrl = $('#shelfControls');
   if (ctrl) ctrl.hidden = books.length === 0;
@@ -287,9 +289,25 @@ export function renderShelf(force = false) {
   const doneWrap = $('#doneShelf');
   if (!grid || !doneGrid) return;
 
+  const todayK = dayKey(new Date());
   const sig = [
-    shelfFilter, shelfSearchQuery, books.length,
-    books.map(b => `${b.id}:${b.title}:${b.currentPage}:${b.pageCount}:${b.courseId || ''}:${bookStatus(b)}`).join(',')
+    shelfFilter, shelfSort, shelfSearchQuery, todayK, books.length,
+    books.map(b => [
+      b.id,
+      b.title || '',
+      b.lastPage || 1,
+      b.numPages || 0,
+      (b.completedPages || []).length,
+      b.lastReadAt || 0,
+      b.cover ? 1 : 0,
+      b.courseId || '',
+      b.goal ? `${b.goal.type || ''}:${b.goal.text || ''}:${b.goal.pagesPerDay || ''}` : '',
+      b.stats?.[todayK]?.pages || 0,
+      Object.values(b.stats || {}).reduce((sum, s) => sum + (s?.minutes || 0), 0),
+      (b.highlights || []).length,
+      (b.notes || []).length,
+      bookStatus(b),
+    ].join(':')).join(',')
   ].join('|');
 
   if (!force && sig === lastShelfSig && (grid.children.length > 0 || doneGrid.children.length > 0 || books.length === 0)) {
@@ -410,6 +428,14 @@ export function renderShelf(force = false) {
       slot.appendChild(card);
     }
   }
+  const bento = $('#libHeroBento');
+  const disclosure = $('#shelfStatsDisclosure');
+  const isDesktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches;
+  if (bento) {
+    bento.hidden = books.length === 0;
+    bento.classList.toggle('has-featured', slot.children.length > 0);
+  }
+  if (disclosure && isDesktop && books.length > 0) disclosure.open = true;
 
   if (books.length > 0 && filtered.length === 0) {
     const noResult = document.createElement('div');
@@ -491,6 +517,7 @@ function bookCard(b, i, isDone) {
       const coursesNow = normalizeStudyData(loadStudy()).courses.filter(c => !c.deletedAt);
       const menuOpts = [
         { value: 'goal', label: 'هدف مطالعه', icon: LIB_ICONS.target, action: true },
+        { value: 'to-page', label: 'تبدیل یادداشت‌ها به صفحه', icon: LIB_ICONS.note, action: true },
         { value: 'rename', label: 'تغییر نام', icon: LIB_ICONS.edit, action: true },
         ...(coursesNow.length ? [{ value: 'course', label: 'اتصال به درس', icon: LIB_ICONS.book, action: true }] : []),
         { value: 'del', label: 'حذف کتاب', icon: LIB_ICONS.trash, action: true, danger: true },
@@ -500,7 +527,25 @@ function bookCard(b, i, isDone) {
         options: menuOpts,
         onPick: v => {
           if (v === 'goal') openGoal(b.id);
-          else if (v === 'rename') openRenameModal(b.id);
+          else if (v === 'to-page') {
+            Promise.all([
+              import('./ecosystem.js'),
+              import('./pages-repo.js'),
+              import('./pages-ui.js'),
+            ]).then(([eco, repo, ui]) => {
+              const blocks = eco.bookHighlightsToBlocks(b);
+              const res = repo.createPage({
+                title: `خلاصهٔ ${b.title || 'کتاب'}`,
+                blocks,
+              });
+              if (res.ok) {
+                ui.openPageEditor(res.record.id);
+                showNotice('صفحهٔ خلاصهٔ کتاب ساخته شد.');
+              }
+            }).catch(() => {
+              showNotice('ساخت صفحه انجام نشد؛ دوباره امتحان کن.');
+            });
+          } else if (v === 'rename') openRenameModal(b.id);
           else if (v === 'course') {
             openChipPicker(anchor, {
               label: 'انتخاب درس مرتبط',
@@ -597,7 +642,8 @@ function initGoal() {
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && goalOverlay && !goalOverlay.hidden) goalOverlay.hidden = true;
   });
-  window.addEventListener('open-goal', e => openGoal(e.detail));
+  /* «open-goal» is routed by js/app.js so the library page is initialized first
+     when the sheet is opened from Today or the reader. */
 }
 
 /* ── Rename Book Modal ── */

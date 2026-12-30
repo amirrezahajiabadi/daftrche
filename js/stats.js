@@ -23,7 +23,7 @@
 
 import { state } from './state.js';
 import { $, faNum, dayKey, parseDurationMin, esc } from './utils.js';
-import { CATS, MOODS, WEEKDAY_LETTERS, LIB_ICONS } from './constants.js';
+import { CATS, MOODS, FACES, WEEKDAY_LETTERS, LIB_ICONS } from './constants.js';
 import { getBooks } from './library.js';
 import { getHistory, RATING_LABEL, RATING_FACE, historyDayLabel } from './focushistory.js';
 import { dateToJalali, JALALI_MONTHS } from './jalali.js';
@@ -469,7 +469,12 @@ function paintChart(model) {
   frozenKeys = new Set(model.frozen || []);
   const max = Math.max(...buckets.map(b => b.done), 1);
   const meta = $('#statsChartMeta');
-  if (meta) meta.textContent = max > 1 ? `بیشترین: ${faNum(max)} کار` : '';
+  const defaultMeta = max > 1 ? `بیشترین: ${faNum(max)} کار` : '';
+  chart.dataset.defaultMeta = defaultMeta;
+  if (meta) {
+    meta.textContent = defaultMeta;
+    meta.classList.remove('is-detail');
+  }
 
   if (chart.dataset.n !== String(buckets.length)) {
     chart.dataset.n = String(buckets.length);
@@ -483,6 +488,11 @@ function paintChart(model) {
     buckets.forEach((b, i) => {
       const col = document.createElement('div');
       col.className = 'col' + (b.today ? ' today' : '') + (frozenKeys.has(b.key) ? ' frozen' : '');
+      const tip = barTitle(b);
+      col.title = tip;
+      col.dataset.meta = tip;
+      col.tabIndex = 0;
+      col.setAttribute('aria-label', tip);
       const bar = document.createElement('div');
       bar.className = 'bar' + (b.done ? '' : ' zero') + ' grow';
       const lbl = document.createElement('span');
@@ -492,7 +502,6 @@ function paintChart(model) {
       md.className = 'mdot';
       md.style.background = b.mood ? MOODS[Math.round(b.mood) - 1].color : 'transparent';
       col.append(bar, lbl, md);
-      col.title = barTitle(b);
       chart.appendChild(col);
       bar.style.height = (b.done ? 20 + (b.done / max) * 80 : 6) + '%';
       bar.style.setProperty('--d', `${Math.min(i * stagger, 360)}ms`);
@@ -508,10 +517,15 @@ function paintChart(model) {
     const md = col.querySelector('.mdot');
     col.classList.toggle('today', !!b.today);
     col.classList.toggle('frozen', frozenKeys.has(b.key));
+    col.classList.remove('is-sel');
     bar.className = 'bar' + (b.done ? '' : ' zero');
     bar.style.height = (b.done ? 20 + (b.done / max) * 80 : 6) + '%';
     md.style.background = b.mood ? MOODS[Math.round(b.mood) - 1].color : 'transparent';
-    col.title = barTitle(b);
+    const tip = barTitle(b);
+    col.title = tip;
+    col.dataset.meta = tip;
+    col.tabIndex = 0;
+    col.setAttribute('aria-label', tip);
   });
   /* Every repaint re-fits the row: the window may have been rotated under it. */
   fitTicks(chart);
@@ -574,31 +588,13 @@ function paintRing(model, animate) {
   }
 }
 
-let cachedStatsModel = null;
-let lastStatsDataSig = '';
-
 export function renderStats(force = false) {
   const page = $('#page-stats');
   if (!page) return;
   if (!rangeKey) rangeKey = rangeByKey(loadStatsRange() || DEFAULT_RANGE).key;
   paintRangeButtons();
 
-  const activeTasks = (Array.isArray(state.tasks) ? state.tasks : []).filter(t => t && !t.deletedAt);
-  const dataSig = [
-    rangeKey, historyExpanded, activeTasks.length,
-    activeTasks.filter(t => t.done).length,
-    Array.isArray(state.history) ? state.history.length : 0,
-    state.moods ? Object.keys(state.moods).length : 0
-  ].join('|');
-
-  let model;
-  if (!force && dataSig === lastStatsDataSig && cachedStatsModel) {
-    model = cachedStatsModel;
-  } else {
-    model = computeStats(rangeKey);
-    cachedStatsModel = model;
-    lastStatsDataSig = dataSig;
-  }
+  const model = computeStats(rangeKey);
   const h = model.headline;
 
   const sub = $('#statsSub');
@@ -607,14 +603,18 @@ export function renderStats(force = false) {
   /* Signature: a repaint that would write the same numbers is a repaint the
      reader pays for and never sees. */
   const sig = [rangeKey, h.done, h.donePrev, h.rate, h.focusMinutes, h.focusMinutesPrev, h.activeDays, h.streak, model.focus.count, model.reading.marks, model.mood.days, model.timing.dated, historyExpanded].join('|');
-  if (!force && sig === lastSig && $('#statsHead')?.children.length > 0) return;
+  const headEl = $('#statsHead');
+  if (!force && sig === lastSig && headEl && (headEl.hidden || headEl.children.length > 0)) {
+    if (page.classList.contains('active')) fitTicks($('#statsChart'));
+    return;
+  }
   const animate = !lastSig;
   lastSig = sig;
 
   paintRing(model, animate);
 
   /* ── Headline chips ── */
-  const head = $('#statsHead');
+  const head = headEl;
   if (head) {
     const chips = [];
     if (h.done || h.created) {
@@ -629,7 +629,10 @@ export function renderStats(force = false) {
        lifted back out here and handed to the pill beside the chart, label and
        all, instead of being counted as something the range produced. */
     const streakChip = h.streak > 0 ? chips.pop() : null;
-    head.innerHTML = chips.map(c => `<div class="stat-chip"><b>${c.v}</b><span>${c.l}</span></div>`).join('');
+    head.hidden = !model.hasAny;
+    head.innerHTML = model.hasAny
+      ? chips.map(c => `<div class="stat-chip"><b>${c.v}</b><span>${c.l}</span></div>`).join('')
+      : '';
 
     const streakWrap = $('#streakChip');
     const streakVal = $('#streakVal');
@@ -655,7 +658,7 @@ export function renderStats(force = false) {
 
   /* ── دسته‌ها ── */
   paintSection('#statsCats', 'دسته‌ها', model.cats.length ? model.cats.map(c =>
-    `<div class="stat-barrow"><span class="stat-barrow-name">${c.label}</span>
+    `<div class="stat-barrow"><span class="stat-barrow-name">${esc(c.label)}</span>
       <span class="stat-barrow-track"><i style="width:${c.pct}%;background:${c.color}"></i></span>
       <b>${faNum(c.count)}</b><i class="stat-barrow-pct">${faNum(c.pct)}٪</i></div>`
   ).join('') : '', `${faNum(h.done)} کار دسته‌بندی‌شده`);
@@ -673,10 +676,14 @@ export function renderStats(force = false) {
   const moodMax = Math.max(...model.mood.dist, 1);
   paintSection('#statsMood', 'حال', model.mood.days ? [
     line('میانگین حال', `${faNum(Math.round(model.mood.avg * 10) / 10)} از ${faNum(MOODS.length)}`, `${faNum(model.mood.days)} روز ثبت شده`),
-    `<div class="stat-moods">${MOODS.map((m, i) =>
-      `<div class="stat-mood"><span class="mdot" style="background:${m.color}"></span>
-        <span class="stat-mood-bar"><i style="height:${Math.round((model.mood.dist[i] / moodMax) * 100)}%;background:${m.color}"></i></span>
-        <b>${faNum(model.mood.dist[i])}</b></div>`).join('')}</div>`,
+    `<div class="stat-moods">${MOODS.map((m, i) => {
+      const cnt = model.mood.dist[i] || 0;
+      const pct = cnt ? Math.round((cnt / moodMax) * 100) : 0;
+      const lbl = `${esc(m.label)}: ${faNum(cnt)} روز`;
+      return `<div class="stat-mood" title="${lbl}" aria-label="${lbl}"><svg class="stat-mood-face" viewBox="0 0 24 24" style="color:${m.color}" aria-hidden="true">${FACES[i] || ''}</svg>
+        <span class="stat-mood-bar"><i${cnt ? '' : ' class="zero"'} style="height:${pct}%;background:${m.color}"></i></span>
+        <b>${faNum(cnt)}</b></div>`;
+    }).join('')}</div>`,
   ].join('') : '');
 
   /* ── بهترین‌ها و وقت‌شناسی ── */
@@ -715,7 +722,7 @@ function createSessionEl(s) {
     <span class="stat-session-title">${title}</span>
     ${s.taskCompleted ? `<span class="stat-session-done" role="img" aria-label="به کار واقعی رسید" title="به کار واقعی رسید">${LIB_ICONS.check}</span>` : ''}
     <span class="stat-session-when">${historyDayLabel(s.startedAt)}</span>
-    <span class="stat-session-min">${faNum(s.actualDurationMin)} دقیقه</span>`;
+    <span class="stat-session-min">${faNum(s.actualMin ?? s.actualDurationMin ?? 0)} دقیقه</span>`;
   return div;
 }
 
@@ -822,6 +829,59 @@ export function initStats() {
     historyExpanded = !historyExpanded;
     renderStats(true);
   });
+
+  const chart = $('#statsChart');
+  if (chart) {
+    const showColMeta = col => {
+      const meta = $('#statsChartMeta');
+      if (!meta) return;
+      const wasSel = col && col.classList.contains('is-sel');
+      chart.querySelectorAll('.col.is-sel').forEach(c => c.classList.remove('is-sel'));
+      if (!col || wasSel || !col.dataset.meta) {
+        meta.textContent = chart.dataset.defaultMeta || '';
+        meta.classList.remove('is-detail');
+        return;
+      }
+      col.classList.add('is-sel');
+      meta.textContent = col.dataset.meta;
+      meta.classList.add('is-detail');
+    };
+    chart.addEventListener('click', e => {
+      const col = e.target.closest('.col');
+      if (col) showColMeta(col);
+    });
+    chart.addEventListener('focusin', e => {
+      const col = e.target.closest('.col');
+      if (!col || !col.dataset.meta) return;
+      const meta = $('#statsChartMeta');
+      if (!meta) return;
+      chart.querySelectorAll('.col.is-sel').forEach(c => c.classList.remove('is-sel'));
+      col.classList.add('is-sel');
+      meta.textContent = col.dataset.meta;
+      meta.classList.add('is-detail');
+    });
+    chart.addEventListener('focusout', e => {
+      if (chart.contains(e.relatedTarget)) return;
+      chart.querySelectorAll('.col.is-sel').forEach(c => c.classList.remove('is-sel'));
+      const meta = $('#statsChartMeta');
+      if (meta) {
+        meta.textContent = chart.dataset.defaultMeta || '';
+        meta.classList.remove('is-detail');
+      }
+    });
+  }
+
+  let tickFrame = 0;
+  const refit = () => {
+    if (tickFrame) return;
+    tickFrame = requestAnimationFrame(() => {
+      tickFrame = 0;
+      if ($('#page-stats')?.classList.contains('active')) fitTicks($('#statsChart'));
+    });
+  };
+  window.addEventListener('resize', refit, { passive: true });
+  window.addEventListener('orientationchange', refit, { passive: true });
+
   /* An empty window keeps the same warm companion the other empty states show. */
   const slot = $('#statsEmpty .insights-empty-char');
   if (slot && !slot.innerHTML) slot.innerHTML = qorqoriMarkup('default');

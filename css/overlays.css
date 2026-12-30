@@ -80,7 +80,7 @@ html[data-mode="dark"] .overlay{background:rgba(0,0,0,.5)}
 #nameCard input:focus{border-bottom-color:var(--color-border-strong)!important;
   box-shadow:none!important;outline:none!important;
   animation:nameInputCraft var(--duration-base) cubic-bezier(.16,1,.3,1)}
-#nameCard input:focus-visible{outline:none!important;box-shadow:none!important}
+#nameCard input:focus-visible{outline:2px solid var(--color-focus)!important;outline-offset:2px;box-shadow:none!important}
 #nameCard input.name-craft-pop{animation:nameInputCraft var(--duration-base) cubic-bezier(.16,1,.3,1)!important}
 
 @keyframes nameInputCraft{
@@ -144,7 +144,7 @@ html[data-mode="dark"] .overlay{background:rgba(0,0,0,.5)}
 @keyframes bdFlagSway{from{transform:rotate(-2.4deg)}to{transform:rotate(2.4deg)}}
 
 .bd-char{display:block;width:76px;height:76px;margin:6px auto 0}
-.bd-char svg{width:100%;height:100%;filter:drop-shadow(0 8px 12px rgba(0,0,0,.14));animation:drift 6s ease-in-out infinite}
+.bd-char svg{width:100%;height:100%;animation:drift 6s ease-in-out infinite}
 .bd-kicker{display:inline-block;margin:12px 0 0;padding:5px 16px;border-radius:var(--radius-pill);
   background:var(--accent-soft);color:var(--color-accent-strong);
   font-family:var(--font-ui);font-size:12px;font-weight:700;line-height:1.6}
@@ -164,11 +164,10 @@ html[data-mode="dark"] .overlay{background:rgba(0,0,0,.5)}
    year to count from (js/birthday.js), so the card never shows an empty pill. */
 .bd-age{display:inline-block;margin:2px 0 0;padding:4px 14px;border-radius:var(--radius-pill);
   background:linear-gradient(135deg,var(--accent),var(--color-accent-strong));color:var(--color-text-on-accent);
-  box-shadow:0 6px 16px -10px var(--accent);
   font-family:var(--font-ui);font-size:13px;font-weight:700;line-height:1.7}
 .bd-age[hidden]{display:none}
 .bd-line{margin:12px 0 18px;color:var(--muted);font-size:13px;line-height:1.9;font-weight:400}
-.bd-card .go{margin-top:0;width:100%;border:none;background:linear-gradient(135deg,var(--accent),var(--color-accent-strong));color:var(--color-text-on-accent);  box-shadow:0 10px 22px -12px var(--accent);  font-family:var(--font-ui);font-size:15px;font-weight:600;padding:12px;border-radius:var(--radius-sm);  cursor:pointer;transition:transform var(--duration-fast),box-shadow var(--duration-fast)}
+.bd-card .go{margin-top:0;width:100%;border:none;background:linear-gradient(135deg,var(--accent),var(--color-accent-strong));color:var(--color-text-on-accent);  font-family:var(--font-ui);font-size:15px;font-weight:600;padding:12px;border-radius:var(--radius-sm);  cursor:pointer;transition:transform var(--duration-fast)}
 .bd-card .go:active{transform:scale(.97)}
 /* A warm halo behind the character and the cake, so the two sit in light rather
    than on top of the paper. It is a radial wash of the accent at low weight — no
@@ -180,7 +179,7 @@ html[data-mode="dark"] .overlay{background:rgba(0,0,0,.5)}
   pointer-events:none;z-index:0}
 .bd-visual>*{position:relative;z-index:1}
 .bd-cake-box{display:block;width:108px;height:72px;cursor:pointer}
-.bd-cake-box svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 6px 12px rgba(0,0,0,.14))}
+.bd-cake-box svg{width:100%;height:100%;overflow:visible}
 .bd-actions{display:flex;flex-direction:column;gap:8px;margin-block-start:0;width:100%}
 
 /* Reduced motion: the character's idle drift is decoration and stops with
@@ -207,7 +206,7 @@ html.tab-hidden .bd-char svg,html.tab-hidden .bd-flag{animation-play-state:pause
 
 .roll-card{padding:28px 24px 22px}
 .roll-title{color:var(--muted);font-family:var(--font-personality);font-size:16px;font-weight:700;margin-bottom:14px}
-.roll-box{min-height:88px;display:grid;place-items:center;background:var(--bg);border:2px dashed var(--border);border-radius:var(--radius-md);padding:var(--space-4);font-size:15px;font-weight:500;line-height:1.8;transition:border-color var(--duration-base)}
+.roll-box{min-height:88px;display:grid;place-items:center;background:var(--bg);border:2px solid var(--border);border-radius:var(--radius-md);padding:var(--space-4);font-size:15px;font-weight:500;line-height:1.8;transition:border-color var(--duration-base)}
 .roll-box.tick{animation:tickPop var(--duration-fast) ease}
 @keyframes tickPop{from{transform:scale(.955)}}
 .roll-box.landed{border-color:var(--accent);border-style:solid;animation:pop var(--duration-base) cubic-bezier(.34,1.56,.64,1)}
@@ -215,41 +214,49 @@ html.tab-hidden .bd-char svg,html.tab-hidden .bd-flag{animation-play-state:pause
 .roll-actions[hidden]{display:none}
 .roll-actions .go{flex:1;border:none;background:var(--accent);color:var(--color-text-on-accent);font-family:var(--font-ui);font-weight:600;font-size:14px;padding:11px;border-radius:var(--radius-xs);cursor:pointer;transition:transform var(--duration-fast),box-shadow var(--duration-fast)}
 .roll-actions .go:active{transform:scale(.97)}
-.roll-actions .ghost{flex:1;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-family:var(--font-ui);font-weight:500;font-size:13px;padding:11px;border-radius:var(--radius-xs);cursor:pointer;transition:all var(--duration-fast)}
+.roll-actions .ghost{flex:1;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-family:var(--font-ui);font-weight:500;font-size:13px;padding:11px;border-radius:var(--radius-xs);cursor:pointer;transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-fast)}
 
 .focus-card{padding:26px 24px 20px}
 .focus-task{font-size:13px;color:var(--muted);font-weight:500;margin-bottom:16px;line-height:1.7}
-.focus-ring{position:relative;width:180px;height:180px;margin:0 auto;border-radius:50%;display:grid;place-items:center;
+.focus-ring{position:relative;width:196px;height:196px;margin:0 auto;border-radius:50%;display:grid;place-items:center;
   background:conic-gradient(var(--accent) calc(var(--fp)*1%),var(--accent-soft) 0);
   transition:--fp var(--duration-base) linear}
 @property --fp{syntax:'<number>';initial-value:0;inherits:false}
-.focus-inner{width:158px;height:158px;background:var(--surface);border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 2px 6px rgba(0,0,0,.04);transition:background var(--duration-slow)}
-.focus-time{font-family:var(--font-personality);font-size:38px;font-weight:700;line-height:1.1}
+.focus-inner{width:172px;height:172px;background:var(--surface);border-radius:50%;display:grid;place-items:center;transition:background var(--duration-slow)}
+.focus-time{font-family:var(--font-personality);font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .focus-state{font-family:var(--font-ui);font-size:12px;color:var(--muted);font-weight:500;margin-top:5px}
-.focus-presets{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:18px;flex-wrap:wrap;transition:opacity var(--duration-base)}
+.focus-presets{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;flex-wrap:wrap;transition:opacity var(--duration-base)}
 .focus-presets.locked{opacity:.45;pointer-events:none}
-.focus-presets button{font-family:var(--font-ui);font-size:13px;font-weight:500;border:1.5px solid var(--border);background:transparent;color:var(--muted);border-radius:var(--radius-pill);padding:5px 12px;cursor:pointer;transition:all var(--duration-fast)}
+.focus-presets button{min-height:44px;font-family:var(--font-ui);font-size:13px;font-weight:500;border:1.5px solid var(--border);background:transparent;color:var(--muted);border-radius:var(--radius-pill);padding:8px 16px;cursor:pointer;transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-fast)}
 .focus-presets button.sel{background:var(--accent);border-color:var(--accent);color:var(--color-text-on-accent);font-weight:600}
-.focus-presets input{width:64px;font-family:var(--font-ui);font-size:12px;font-weight:500;text-align:center;border:1.5px dashed var(--border);background:transparent;color:var(--text);border-radius:var(--radius-pill);padding:5px 6px;outline:none;transition:border-color var(--duration-fast)}
+.focus-presets input{min-height:44px;width:68px;font-family:var(--font-ui);font-size:12.5px;font-weight:500;text-align:center;border:1.5px solid var(--border);background:transparent;color:var(--text);border-radius:var(--radius-pill);padding:8px 10px;outline:none;transition:border-color var(--duration-fast)}
 .focus-presets input:focus{border-color:var(--accent)}
 
-.focus-pill{position:fixed;bottom:max(24px,calc(var(--nav-height) + var(--sab) + 12px));inset-inline-start:calc(50% + (var(--rail-offset, 0px) / 2));transform:translateX(50%);z-index:99;display:flex;align-items:center;gap:8px;background:var(--surface);border:1.5px solid var(--accent);color:var(--text);font-family:var(--font-ui);font-weight:600;font-size:13px;padding:10px 18px;border-radius:var(--radius-pill);box-shadow:var(--shadow-lg);cursor:pointer;animation:pillIn var(--duration-base) var(--ease-out)}
+/* The book a focus session is read beside: one quiet picker under the length
+   chips, shaped like the pills above it. */
+.focus-book{display:flex;align-items:center;justify-content:center;gap:8px;margin-block-start:10px;flex-wrap:wrap;min-inline-size:0}
+.focus-book-label{font-family:var(--font-ui);font-size:12px;font-weight:500;color:var(--color-text-muted)}
+.focus-book-select{min-block-size:44px;max-inline-size:min(100%,220px);min-inline-size:0;padding-inline:14px 10px;border:1.5px solid var(--color-border);border-radius:var(--radius-pill);background:transparent;color:var(--color-text-primary);font-family:var(--font-ui);font-size:13px;font-weight:500}
+.focus-book-select:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.focus-book-line{margin-block:-8px 12px;font-family:var(--font-ui);font-size:12px;font-weight:500;color:var(--color-accent-text)}
+
+.focus-pill{position:fixed;bottom:max(24px,calc(var(--nav-height) + var(--sab) + 12px));inset-inline-start:calc(50% + (var(--rail-offset, 0px) / 2));transform:translateX(50%);z-index:99;display:flex;align-items:center;gap:8px;background:var(--surface);border:1.5px solid var(--accent);color:var(--text);font-family:var(--font-ui);font-weight:600;font-size:13px;padding:10px 18px;border-radius:var(--radius-pill);cursor:pointer;animation:pillIn var(--duration-base) var(--ease-out)}
 .focus-pill svg{color:var(--accent)}
 .focus-pill span{max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ── Focus Session views (pick / running / ended / reflection) ── */
 .focus-page-card{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
 .focus-char{width:84px;height:84px;display:grid;place-items:center}
-.focus-char .fekrbaz,.focus-char .qorqori,.focus-char .jingool{width:84px;height:84px}
+.focus-char .qorqori{width:84px;height:84px}
 .focus-task strong{color:var(--text);font-weight:700}
 .focus-sub{font-size:12.5px;color:var(--muted);font-weight:500;margin-top:-6px}
 .focus-end-msg{font-family:var(--font-personality);font-size:19px;font-weight:700}
 .focus-rating{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.focus-rating button{font-family:var(--font-ui);font-size:13px;font-weight:600;border:1.5px solid var(--border);background:transparent;color:var(--text);border-radius:var(--radius-pill);padding:9px 18px;cursor:pointer;transition:all var(--duration-fast)}
+.focus-rating button{font-family:var(--font-ui);font-size:13px;font-weight:600;border:1.5px solid var(--border);background:transparent;color:var(--text);border-radius:var(--radius-pill);padding:9px 18px;cursor:pointer;transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-fast)}
 /* The smaller, quieter third control in the immersive view: it only shows the
    ambient-sound and music cards on demand, so they no longer push the timer
    past one screen. Shown only while a session is immersive. */
-.focus-sound-toggle{display:none;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-family:var(--font-ui);font-size:12.5px;font-weight:500;padding:8px 18px;border-radius:var(--radius-pill);cursor:pointer;transition:all var(--duration-fast)}
+.focus-sound-toggle{display:none;align-items:center;justify-content:center;min-height:44px;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-family:var(--font-ui);font-size:12.5px;font-weight:500;padding:10px 20px;border-radius:var(--radius-pill);cursor:pointer;transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-fast)}
 .focus-sound-toggle:hover{color:var(--accent);border-color:var(--accent)}
 body.focus-immersive .focus-sound-toggle{display:inline-flex}
 @keyframes pillIn{from{opacity:0;transform:translateX(50%) translateY(10px)}}
@@ -570,7 +577,7 @@ body.focus-immersive .focus-sound-toggle{display:inline-flex}
   }
 }
 @keyframes sheetUp{from{transform:translateY(100%)}}
-.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:16px 18px;border-bottom:1.5px dashed var(--border)}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:16px 18px}
 .sheet-head strong{font-family:var(--font-ui);font-size:15px;font-weight:600}
 .sheet-head div{display:flex;align-items:center;gap:6px}
 .notes-list{overflow:auto;padding:12px 16px calc(12px + var(--nav-height) + var(--sab));display:flex;flex-direction:column;gap:10px;overscroll-behavior-y:contain}
@@ -651,7 +658,7 @@ body.focus-immersive #page-focus.page{padding-block:0;min-height:0}
 }
 /* Equal top and bottom padding: the column is centred between them, so an
    uneven pair would sit the timer a pixel or two off the middle of the screen. */
-body.focus-immersive .app-focus{min-height:100dvh;padding:max(12px,var(--sat)) 0 12px}
+body.focus-immersive .app-focus{min-height:calc(100dvh / var(--page-zoom, 1));padding:max(12px,var(--sat)) 0 12px}
 /* The measure, not the media query, is what decides whether the ring fits: a
    wildcard so the block also covers the pages that render it outside
    .focus-page-card. */
@@ -659,9 +666,7 @@ body.focus-immersive .app-focus{min-height:100dvh;padding:max(12px,var(--sat)) 0
   body.focus-immersive .app-focus{padding-block:max(10px,var(--sat)) 10px;gap:10px}
   body.focus-immersive .focus-page-card{gap:9px;padding:0}
   body.focus-immersive .focus-char{width:60px;height:60px}
-  body.focus-immersive .focus-char .fekrbaz,
-  body.focus-immersive .focus-char .qorqori,
-  body.focus-immersive .focus-char .jingool{width:60px;height:60px}
+  body.focus-immersive .focus-char .qorqori{width:60px;height:60px}
   body.focus-immersive .focus-ring{width:min(126px,34dvh);height:min(126px,34dvh)}
   body.focus-immersive .focus-inner{width:min(108px,29dvh);height:min(108px,29dvh)}
   body.focus-immersive .focus-time{font-size:min(30px,8dvh)}
@@ -688,7 +693,7 @@ body.focus-immersive .vibe-card.open{scroll-margin-block:80px 24px}
 .changelog-body{max-height:min(46dvh,380px);overflow-y:auto;overscroll-behavior-y:contain;margin:0 -6px;padding:0 6px 4px;scrollbar-width:thin;scrollbar-color:var(--color-border-strong) transparent}
 .changelog-body::-webkit-scrollbar{width:6px}
 .changelog-body::-webkit-scrollbar-thumb{background:var(--color-border-strong);border-radius:999px}
-.changelog-entry{padding:12px 0;border-bottom:1.5px dashed var(--border)}
+.changelog-entry{padding:12px 0}
 .changelog-entry:last-child{border-bottom:none}
 .changelog-ver{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .changelog-ver b{font-family:var(--font-personality);font-size:14px;color:var(--accent)}

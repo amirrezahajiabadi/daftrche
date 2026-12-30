@@ -120,13 +120,16 @@ test('each world theme is a reward of one badge tier, and not earned by default'
   assert.equal(A.hasReward(A.emptyState(), 'unknown-reward'), false);
 });
 
-test('only the world themes are gated; the seven everyday themes are always open', () => {
+test('only the world themes are gated; the six base themes are always open', () => {
   // In production, QA bypass must be false by default
   assert.equal(T.QA_UNLOCK_ALL_THEMES, false, 'QA_UNLOCK_ALL_THEMES should be false by default');
 
-  // 1. The seven base themes are always unlocked
-  for (const k of ['daftarche', 'kashi', 'cobalt', 'aurora', 'lajvard', 'graphite', 'nightglass']) {
+  // 1. The six base themes are always unlocked; the two folded ones are hidden
+  for (const k of ['daftarche', 'kashi', 'aurora', 'lajvard', 'graphite', 'nightglass']) {
     assert.equal(T.isThemeUnlocked(k), true, k);
+  }
+  for (const k of ['cobalt', 'sangi']) {
+    assert.equal(T.isThemeUnlocked(k), false, `${k} is folded into daftarche`);
   }
 
   // 2. By default (no achievements), all 11 world themes are locked
@@ -157,15 +160,16 @@ test('only the world themes are gated; the seven everyday themes are always open
       assert.equal(T.isThemeUnlocked(key), true, `${key} should unlock at tier ${tier}`);
     }
 
-    // 4. Test QA bypass toggle. Seventeen, not eighteen: the birthday theme is
-    // not one of the reader's themes and is never counted with them.
+    // 4. Test QA bypass toggle. Sixteen, not seventeen: the birthday theme is
+    // not one of the reader's themes and is never counted with them; re7-baker,
+    // cobalt and sangi are hidden from the commercial picker.
     S.saveAchv(A.emptyState());
-    assert.equal(T.unlockedThemesCount(), 7);
+    assert.equal(T.unlockedThemesCount(), 6);
     T.setQaUnlockAllThemes(true);
-    assert.equal(T.unlockedThemesCount(), 17);
+    assert.equal(T.unlockedThemesCount(), 16);
     for (const k of Object.keys(WORLDS)) assert.equal(T.isThemeUnlocked(k), true, k);
     T.setQaUnlockAllThemes(false);
-    assert.equal(T.unlockedThemesCount(), 7);
+    assert.equal(T.unlockedThemesCount(), 6);
   } finally {
     T.setQaUnlockAllThemes(false);
   }

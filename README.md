@@ -3,7 +3,7 @@
 Daftarche is a Persian, offline-first notebook for tasks, focus sessions and reading —
 Jalali calendar, right-to-left throughout, and no runtime dependencies.
 Everything lives on the device in `localStorage` and IndexedDB, so it works with the
-network gone; an optional Node server in `server/` adds Web Push reminders.
+network gone; reminders are local to the device, and no account is needed.
 It is a single static PWA: open `index.html` over any static server, or install it
 from the browser. Tests run with `node --test` (no setup, no build step).
 
@@ -16,11 +16,12 @@ from the browser. Tests run with `node --test` (no setup, no build step).
 | `css/` | Hand-written styles; every colour token lives in `css/base.css` |
 | `assets/` | Shipped fonts, icons, character art and the vendored pdf.js runtime |
 | `docs/` | Architecture, design system, roadmap, platform guides, and `screenshots/` |
+| `docs/audit/`, `docs/reports/` | [Project audit](docs/audit/PROJECT_AUDIT_REPORT.md) and architecture reviews; sprint and implementation reports |
 | `tests/` | `node --test` suites (`*.test.mjs`) |
 | `scripts/`, `tools/` | Icon and character pipelines, `www/` build, screenshot and APK tooling |
 | `www/` | Generated Capacitor web root — rebuild with `npm run build:www` |
 | `android/` | Capacitor Android project |
-| `server/` | Optional Web Push backend (off by default) |
+| `dist/` | APKs produced by the Android build scripts; keep release and debug packages separate |
 | `archive/` | Retired source assets worth keeping; see `archive/README.md` |
 
 ## Contributing

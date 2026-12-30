@@ -1,9 +1,41 @@
 /* ═══ Native Bridge (Capacitor) ═══
    Provides transparent native adaptations for Android WebView without
-   affecting web behaviour. Lazy-imports plugins only when running in native. */
+   affecting web behaviour. Resolves runtime Capacitor plugins from
+   window.Capacitor.Plugins without bare module imports so pure-ESM
+   WebViews (no bundler) never throw module specifier errors. */
 
 export const isNative = () =>
   typeof window !== 'undefined' && Boolean(window.Capacitor?.isNativePlatform?.());
+
+/* The Windows desktop shell (Tauri / WebView2) is not the Android Capacitor
+   shell: phone-only CSS and back handling must not apply to it. Tauri exposes
+   a small global bridge (`withGlobalTauri`); all calls below go through it. */
+export const isDesktop = () =>
+  typeof window !== 'undefined' && typeof window.__TAURI__?.core?.invoke === 'function';
+
+export async function desktopInvoke(command, args = {}) {
+  if (!isDesktop()) return null;
+  try {
+    return await window.__TAURI__.core.invoke(command, args);
+  } catch (err) {
+    console.error('Desktop bridge error:', err);
+    return null;
+  }
+}
+
+/* Immediate Windows toast, used by task reminders while the app is running. */
+export async function notifyDesktop({ id, title, body }) {
+  if (!isDesktop()) return false;
+  const res = await desktopInvoke('desktop_notify', {
+    request: { id: String(id || ''), title: String(title || ''), body: String(body || '') },
+  });
+  return res === true;
+}
+
+export function getCapPlugin(name) {
+  if (!name || typeof window === 'undefined') return null;
+  return window.Capacitor?.Plugins?.[name] || null;
+}
 
 /* ── File Export & Sharing ──
    In web, invokes standard <a download>. In native WebView, writes to cache in
@@ -29,8 +61,9 @@ export async function saveAndShareBlob(blob, filename, { title = 'دَفتَرچ
   }
 
   try {
-    const { Filesystem, Directory } = await import('@capacitor/filesystem');
-    const { Share } = await import('@capacitor/share');
+    const Filesystem = getCapPlugin('Filesystem');
+    const Share = getCapPlugin('Share');
+    if (!Filesystem || !Share) return { ok: false, error: new Error('Native share plugins unavailable') };
 
     // Convert blob to base64 in 1MB chunks to keep memory usage low
     const CHUNK_SIZE = 1024 * 1024;
@@ -52,7 +85,7 @@ export async function saveAndShareBlob(blob, filename, { title = 'دَفتَرچ
         await Filesystem.writeFile({
           path: filename,
           data: base64Chunk,
-          directory: Directory.Cache,
+          directory: 'CACHE',
           recursive: true,
         });
         first = false;
@@ -60,7 +93,7 @@ export async function saveAndShareBlob(blob, filename, { title = 'دَفتَرچ
         await Filesystem.appendFile({
           path: filename,
           data: base64Chunk,
-          directory: Directory.Cache,
+          directory: 'CACHE',
         });
       }
       offset += CHUNK_SIZE;
@@ -68,7 +101,7 @@ export async function saveAndShareBlob(blob, filename, { title = 'دَفتَرچ
 
     const uriResult = await Filesystem.getUri({
       path: filename,
-      directory: Directory.Cache,
+      directory: 'CACHE',
     });
 
     await Share.share({
@@ -103,7 +136,8 @@ export async function initNativeBackHandler(onDialogClose) {
   if (!isNative()) return;
 
   try {
-    const { App } = await import('@capacitor/app');
+    const App = getCapPlugin('App');
+    if (!App || typeof App.addListener !== 'function') return;
     App.addListener('backButton', () => {
       if (typeof onDialogClose === 'function' && onDialogClose()) return;
 
@@ -120,7 +154,7 @@ export async function initNativeBackHandler(onDialogClose) {
       }
 
       if (typeof App.minimizeApp === 'function') App.minimizeApp();
-      else App.exitApp();
+      else if (typeof App.exitApp === 'function') App.exitApp();
     });
   } catch (err) {
     console.error('Failed to register back button listener:', err);
@@ -141,8 +175,9 @@ export async function syncSystemBars(mode, bg) {
   if (!isNative()) return;
 
   try {
-    const { StatusBar, Style } = await import('@capacitor/status-bar');
-    await StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light });
+    const StatusBar = getCapPlugin('StatusBar');
+    if (!StatusBar) return;
+    await StatusBar.setStyle({ style: isDark ? 'DARK' : 'LIGHT' });
     /* The page draws edge-to-edge (see MainActivity and --sat/--sab), so the
        system bars sit over the content instead of beside it: the bar is a strip
        of the page's own background with the icons on top. Asking the plugin to
@@ -158,13 +193,39 @@ export async function syncSystemBars(mode, bg) {
 }
 
 /* ── Task Notifications Bridge ── */
-export async function scheduleNativeTaskNotification({ id, title, body, date }) {
+export async function hasNativeNotificationPermission() {
+  if (isDesktop()) return true;
+  if (!isNative()) return false;
+  try {
+    const LocalNotifications = getCapPlugin('LocalNotifications');
+    if (!LocalNotifications || typeof LocalNotifications.checkPermissions !== 'function') return false;
+    const perm = await LocalNotifications.checkPermissions();
+    return perm.display === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/* requestPermission is false for reminders that follow a session the reader
+   already started (a focus timer): those must never open the system dialog on
+   their own — the explanation card asks first, from a real tap. */
+export async function scheduleNativeTaskNotification({ id, title, body, date }, { requestPermission = true } = {}) {
+  if (isDesktop()) {
+    const at = new Date(date).getTime();
+    if (!Number.isFinite(at)) return false;
+    const ok = await desktopInvoke('desktop_schedule_notification', {
+      request: { id: String(id), title: String(title || ''), body: String(body || ''), at },
+    });
+    return ok === true;
+  }
   if (!isNative()) return false;
 
   try {
-    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    const LocalNotifications = getCapPlugin('LocalNotifications');
+    if (!LocalNotifications) return false;
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') {
+      if (!requestPermission) return false;
       const requested = await LocalNotifications.requestPermissions();
       if (requested.display !== 'granted') return false;
     }
@@ -178,7 +239,10 @@ export async function scheduleNativeTaskNotification({ id, title, body, date }) 
         id: notifId,
         title,
         body,
-        schedule: { at: new Date(date) },
+        /* allowWhileIdle lets the alarm through Doze instead of waiting for the
+           next maintenance window, which can be many minutes after a focus
+           session or a task deadline has passed. */
+        schedule: { at: new Date(date), allowWhileIdle: true },
       }],
     });
     return true;
@@ -189,10 +253,15 @@ export async function scheduleNativeTaskNotification({ id, title, body, date }) 
 }
 
 export async function cancelNativeTaskNotification(id) {
+  if (isDesktop()) {
+    const ok = await desktopInvoke('desktop_cancel_notification', { id: String(id) });
+    return ok === true;
+  }
   if (!isNative()) return false;
 
   try {
-    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    const LocalNotifications = getCapPlugin('LocalNotifications');
+    if (!LocalNotifications) return false;
     const notifId = typeof id === 'number'
       ? id
       : (Math.abs(String(id).split('').reduce((acc, c) => ((acc << 5) - acc) + c.charCodeAt(0), 0)) % 1000000);

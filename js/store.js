@@ -483,3 +483,8 @@ export const loadTourAwarded = ()    => readString(STORAGE_KEYS.tourAwarded) ===
 
 export const loadLang = ()           => readString('daftarche-lang', 'fa');
 export const saveLang = lang         => scheduleSave('daftarche-lang', lang === 'en' ? 'en' : 'fa');
+
+export const loadReaderFit = ()      => { const v = readString(STORAGE_KEYS.readerFit); return v === 'width' || v === 'page' ? v : ''; };
+export const saveReaderFit = v       => scheduleSave(STORAGE_KEYS.readerFit, v === 'width' ? 'width' : 'page');
+export const loadReaderHintSeen = () => readString(STORAGE_KEYS.readerHintSeen) === '1';
+export const saveReaderHintSeen = () => scheduleSave(STORAGE_KEYS.readerHintSeen, '1');

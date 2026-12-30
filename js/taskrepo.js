@@ -11,26 +11,7 @@ import { state, normalizeTask } from './state.js';
 import { saveTasks } from './store.js';
 import { notify } from './bus.js';
 import { parseDurationMin, parseTimeRange, reorderSubset, dueKeyFromOffset } from './utils.js';
-import { isSyncEnabled, appendChange } from './outbox.js';
-import { projectTaskForSync, createSyncEnvelope } from './sync-projection.js';
 import { normalizeSubtasks, normalizeRepeat, buildNextRecurringTaskPayload } from './task-recurrence.js';
-
-function enqueueTaskChange(task, action) {
-  if (!isSyncEnabled() || !task) return;
-  try {
-    const payload = projectTaskForSync(task);
-    const envelope = createSyncEnvelope({
-      kind: 'task',
-      entityId: String(task.id),
-      action,
-      rev: Number(task.version) || 1,
-      payload,
-    });
-    appendChange(envelope);
-  } catch (err) {
-    console.warn('[taskrepo] Failed to enqueue sync change', err);
-  }
-}
 
 /**
  * Returns all active (non-deleted) tasks.
@@ -92,6 +73,10 @@ export function createTask(data = {}) {
     repeat: normalizeRepeat(data.repeat),
     subtasks: normalizeSubtasks(data.subtasks),
     courseId: typeof data.courseId === 'string' && data.courseId.trim() ? data.courseId.trim() : null,
+    projectId: typeof data.projectId === 'string' && data.projectId.trim() ? data.projectId.trim() : null,
+    sectionId: typeof data.sectionId === 'string' && data.sectionId.trim() ? data.sectionId.trim() : null,
+    notes: typeof data.notes === 'string' ? data.notes.slice(0, 2000) : '',
+    labels: Array.isArray(data.labels) ? data.labels : [],
     updatedAt: now,
     version: 1,
     rev: 1,
@@ -112,7 +97,6 @@ export function createTask(data = {}) {
 
   saveTasks(state.tasks);
   notify();
-  enqueueTaskChange(task, 'upsert');
 
   return { ok: true, record: task };
 }
@@ -193,6 +177,20 @@ export function updateTask(id, patch = {}) {
   if ('courseId' in patch) {
     task.courseId = typeof patch.courseId === 'string' && patch.courseId.trim() ? patch.courseId.trim() : null;
   }
+  if ('projectId' in patch) {
+    task.projectId = typeof patch.projectId === 'string' && patch.projectId.trim() ? patch.projectId.trim() : null;
+  }
+  if ('sectionId' in patch) {
+    task.sectionId = typeof patch.sectionId === 'string' && patch.sectionId.trim() ? patch.sectionId.trim() : null;
+  }
+  if ('notes' in patch && typeof patch.notes === 'string') {
+    task.notes = patch.notes.slice(0, 2000);
+  }
+  if ('labels' in patch) {
+    task.labels = Array.isArray(patch.labels)
+      ? [...new Set(patch.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 64)))].slice(0, 12)
+      : [];
+  }
 
   const now = Date.now();
   task.updatedAt = now;
@@ -202,7 +200,6 @@ export function updateTask(id, patch = {}) {
 
   saveTasks(state.tasks);
   notify();
-  enqueueTaskChange(task, 'upsert');
 
   let spawnedTask = null;
   if (!wasDone && task.done === true && task.repeat && !patch._skipRecurSpawn) {
@@ -249,7 +246,6 @@ export function softDeleteTask(id) {
 
   saveTasks(state.tasks);
   notify();
-  enqueueTaskChange(task, 'delete');
 
   return { ok: true, record: task };
 }
@@ -273,7 +269,6 @@ export function restoreTask(id) {
 
   saveTasks(state.tasks);
   notify();
-  enqueueTaskChange(task, 'upsert');
 
   return { ok: true, record: task };
 }

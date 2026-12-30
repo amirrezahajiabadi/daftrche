@@ -2,41 +2,60 @@
 .header-avatar{width:44px;height:44px;border-radius:var(--radius-sm);border:none;background:transparent;box-shadow:none;cursor:pointer;overflow:hidden;padding:2px;display:grid;place-items:center;transition:transform var(--duration-base)}
 .header-avatar:hover{transform:translateY(-1px)}
 .header-avatar svg{width:100%;height:100%;display:block}
-.header-avatar img{width:100%;height:100%;border-radius:var(--radius-sm);border:1px solid var(--color-border);background:var(--color-surface);box-shadow:var(--shadow-1);object-fit:cover;display:block}
+.header-avatar img{width:100%;height:100%;border-radius:var(--radius-sm);border:1px solid var(--color-border);background:var(--color-surface);object-fit:cover;display:block}
 
-.profile-card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:26px 18px;box-shadow:var(--shadow-1);display:flex;flex-direction:column;align-items:center;gap:var(--space-3);text-align:center}
+.profile-card{contain:layout style;background:var(--color-surface);border:1px solid var(--color-border);border-radius:24px;padding:26px 20px;display:flex;flex-direction:column;align-items:center;gap:var(--space-3);text-align:center}
 /* ── Profile photo (the person, not the companion) ──
-   One circle, two honest states: empty it invites a photo (the circle itself is
-   the action, so it carries no pen badge), filled it shows the photo and keeps
-   the pen as the "change" cue. The photo is downscaled on the way in (see
-   js/profile.js) so it is always a small square — object-fit only has to centre
-   it here. */
-.avatar-big{width:104px;height:104px;border-radius:50%;border:2.5px dashed var(--accent);background:var(--bg);cursor:pointer;overflow:hidden;position:relative;transition:transform var(--duration-base),box-shadow var(--duration-base),border-color var(--duration-base);padding:0}
-.avatar-big svg,.avatar-big img{width:100%;height:100%;object-fit:cover;display:block}
-.avatar-big.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:var(--accent-soft);color:var(--accent-text)}
+   overflow stays on the image/SVG inside so the edit badge sits cleanly on the
+   outer rim without 25% of it getting clipped by the circle mask. */
+.avatar-big{width:104px;height:104px;border-radius:50%;border:2.5px solid var(--accent);background:var(--bg);cursor:pointer;overflow:visible;position:relative;transition:transform var(--duration-base),box-shadow var(--duration-base),border-color var(--duration-base);padding:0}
+.avatar-big svg,.avatar-big img{width:100%;height:100%;border-radius:50%;object-fit:cover;overflow:hidden;display:block}
+.avatar-big.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:var(--accent-soft);color:var(--color-accent-text)}
 .avatar-big.empty::after{content:none}
-.avatar-big .ph-ico{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.avatar-big .ph-txt{font-size:11px;font-weight:700;line-height:1.4;color:var(--accent)}
+.avatar-big .ph-ico{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;overflow:visible;border-radius:0}
+.avatar-big .ph-txt{font-size:11px;font-weight:700;line-height:1.4;color:var(--color-accent-text)}
 .avatar-big.has-photo{border-style:solid;border-color:var(--accent);background:var(--bg)}
-.avatar-big.has-photo::after{content:'';position:absolute;bottom:2px;right:2px;width:26px;height:26px;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3C/svg%3E") center/13px no-repeat;border-radius:50%;border:2px solid var(--surface)}
+.avatar-big.has-photo::after{content:'';position:absolute;inset-block-end:0;inset-inline-end:0;width:26px;height:26px;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3C/svg%3E") center/13px no-repeat;border-radius:50%;border:2px solid var(--surface)}
+.avatar-big:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
 
 /* A halo, not a lift: same language as the character tiles below. */
 @media (hover:hover){
   .avatar-big:hover{transform:scale(1.03)}
 }
 
-.photo-remove{border:none;background:transparent;color:var(--muted);font-family:var(--font-ui);font-size:12px;font-weight:600;padding:8px 14px;border-radius:var(--radius-pill);cursor:pointer;transition:color var(--duration-fast),background var(--duration-fast)}
+.photo-remove{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:36px;border:none;background:transparent;color:var(--muted);font-family:var(--font-ui);font-size:12px;font-weight:600;padding:6px 14px;border-radius:var(--radius-pill);cursor:pointer;transition:color var(--duration-fast),background var(--duration-fast)}
+.photo-remove::after{content:'';position:absolute;inset:-4px -6px;border-radius:var(--radius-pill)}
 .photo-remove:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
 .photo-remove[hidden]{display:none}
 .photo-hint{color:var(--danger);font-size:12px;font-weight:500;line-height:1.7}
 .photo-hint[hidden]{display:none}
-.profile-name-row{display:flex;align-items:center;gap:10px}
+.profile-name-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
 .profile-name-row strong{font-family:var(--font-personality);font-size:24px;font-weight:700}
+#profileEditName{min-height:44px;padding-inline:14px;border-radius:var(--radius-pill)}
 .profile-sub{color:var(--muted);font-size:12px;font-weight:400}
+
+/* Passport Stats Strip */
+.profile-passport-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;max-width:400px;margin-top:4px}
+.pp-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 8px;border-radius:14px;background:var(--color-bg);border:1px solid var(--color-border)}
+.pp-stat b{font-family:var(--font-personality);font-size:15px;font-weight:800;color:var(--color-accent-text);font-variant-numeric:tabular-nums;line-height:1.4}
+.pp-stat span{font-size:11px;font-weight:500;color:var(--muted);line-height:1.4}
+
+/* Interactive Companion Quote */
+#charQuote{cursor:pointer;transition:color var(--duration-fast)}
+#charQuote:hover{color:var(--color-accent-text)}
+
+/* Profile Bento Action Doors */
+.profile-doors{display:flex;flex-direction:column;gap:14px;min-inline-size:0}
+.entry-title-wrap{display:inline-flex;align-items:center;gap:10px}
+.entry-ico{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--color-accent-soft);color:var(--color-accent-text);flex-shrink:0}
+.entry-ico svg{width:18px;height:18px}
+
+#page-profile .vibe-head strong{font-family:var(--font-personality);font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+#page-profile .vibe-head strong::before{content:'';width:12px;height:3.5px;border-radius:var(--radius-pill);background:var(--accent-soft);flex-shrink:0}
 
 /* Badges */
 .badges{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.badge{position:relative;background:var(--bg);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;transition:all var(--duration-base)}
+.badge{position:relative;background:var(--bg);border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-base)}
 .badge svg{width:22px;height:22px;stroke:var(--accent);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .badge b{font-size:11px;font-weight:600}
 .badge span{font-size:11px;color:var(--muted);line-height:1.5;font-weight:400}
@@ -100,6 +119,7 @@
 .insights-empty p{color:var(--muted);font-size:13px;line-height:1.9;max-width:280px;margin:0}
 
 .insights-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.insights-list:empty{display:none;margin-top:0}
 .insight-card{background:var(--color-bg);border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:14px var(--space-4);display:flex;align-items:center;gap:var(--space-3)}
 .insight-card p{margin:0;font-size:13.5px;line-height:2}
 .insight-char{flex:0 0 44px;width:44px;height:44px}

@@ -25,12 +25,8 @@ let isHistoricalDirty = true;
 let isTodayDirty = true;
 
 // State tracking for tests or direct state modifications
-let trackedTasksLen = -1;
-let trackedHistoryLen = -1;
-let trackedMoodsLen = -1;
-let trackedTasksDoneCount = -1;
-let trackedOpenedLen = -1;
-let trackedBooksFp = '';
+let trackedHistFp = '';
+let trackedTodayFp = '';
 
 const validTs = t => Number.isFinite(t) && t > 0;
 const pos = n => (Number.isFinite(Number(n)) && Number(n) > 0 ? Number(n) : 0);
@@ -67,40 +63,85 @@ export function createEmptyBucket(key) {
 }
 
 function checkDirectStateChanges(now) {
+  const todayStr = dayKey(now instanceof Date ? now : new Date(now));
   const tasks = Array.isArray(state.tasks) ? state.tasks : [];
-  let doneCount = 0;
+  let histTasksDone = 0, histTasksCreated = 0, todayTasksDone = 0, todayTasksCreated = 0;
   for (let i = 0; i < tasks.length; i++) {
-    if (tasks[i]?.done && !tasks[i]?.deletedAt) doneCount++;
-  }
-  const historyLen = getHistory().length;
-  const moodsLen = state.moods && typeof state.moods === 'object' ? Object.keys(state.moods).length : 0;
-  const openedLen = Array.isArray(state.history) ? state.history.length : 0;
-  const books = getBooks();
-  let booksFp = books.length + ':';
-  for (let i = 0; i < books.length; i++) {
-    const b = books[i];
-    if (!b) continue;
-    booksFp += (b.id || '') + ((b.highlights?.length || 0) + (b.notes?.length || 0)) + ':';
-    for (const [k, s] of Object.entries(b.stats || {})) {
-      booksFp += k + (s?.minutes || 0) + (s?.pages || 0) + ',';
+    const t = tasks[i];
+    if (!t || t.deletedAt) continue;
+    const cTs = Number(t.created);
+    if (validTs(cTs)) {
+      if (dayKey(new Date(cTs)) === todayStr) todayTasksCreated++;
+      else histTasksCreated++;
+    }
+    if (t.done) {
+      const dTs = Number(t.doneAt);
+      if (validTs(dTs)) {
+        if (dayKey(new Date(dTs)) === todayStr) todayTasksDone++;
+        else histTasksDone++;
+      }
     }
   }
 
-  if (tasks.length !== trackedTasksLen ||
-      doneCount !== trackedTasksDoneCount ||
-      historyLen !== trackedHistoryLen ||
-      moodsLen !== trackedMoodsLen ||
-      openedLen !== trackedOpenedLen ||
-      booksFp !== trackedBooksFp) {
+  const sessions = getHistory();
+  let histSess = 0, todaySess = 0;
+  for (let i = 0; i < sessions.length; i++) {
+    const sTs = Number(sessions[i]?.startedAt);
+    if (!validTs(sTs)) continue;
+    if (dayKey(new Date(sTs)) === todayStr) todaySess++;
+    else histSess++;
+  }
+
+  const moods = state.moods && typeof state.moods === 'object' ? state.moods : {};
+  let histMoods = 0, todayMood = moods[todayStr] || '';
+  for (const k of Object.keys(moods)) {
+    if (k !== todayStr) histMoods++;
+  }
+
+  const opened = Array.isArray(state.history) ? state.history : [];
+  let histOpened = 0, todayOpened = 0;
+  for (let i = 0; i < opened.length; i++) {
+    if (opened[i] === todayStr) todayOpened = 1;
+    else histOpened++;
+  }
+
+  const books = getBooks();
+  let histBooksFp = books.length + ':';
+  let todayBooksFp = books.length + ':';
+  for (let i = 0; i < books.length; i++) {
+    const b = books[i];
+    if (!b) continue;
+    let histMarks = 0;
+    let todayMarks = 0;
+    for (const list of [b.highlights, b.notes]) {
+      for (let j = 0; j < (list?.length || 0); j++) {
+        const ts = Number(list[j]?.createdAt);
+        if (validTs(ts) && dayKey(new Date(ts)) === todayStr) todayMarks++;
+        else histMarks++;
+      }
+    }
+    histBooksFp += (b.id || '') + ':' + histMarks + ':';
+    todayBooksFp += (b.id || '') + ':' + todayMarks + ':';
+    for (const [k, s] of Object.entries(b.stats || {})) {
+      const entryFp = k + (s?.minutes || 0) + (s?.pages || 0) + ',';
+      if (k === todayStr) todayBooksFp += entryFp;
+      else histBooksFp += entryFp;
+    }
+  }
+
+  const histFp = `${histTasksCreated}:${histTasksDone}:${histSess}:${histMoods}:${histOpened}:${histBooksFp}`;
+  const todayFp = `${todayTasksCreated}:${todayTasksDone}:${todaySess}:${todayMood}:${todayOpened}:${todayBooksFp}`;
+
+  if (histFp !== trackedHistFp) {
     isHistoricalDirty = true;
     isTodayDirty = true;
     historicalBuckets.clear();
-    trackedTasksLen = tasks.length;
-    trackedTasksDoneCount = doneCount;
-    trackedHistoryLen = historyLen;
-    trackedMoodsLen = moodsLen;
-    trackedOpenedLen = openedLen;
-    trackedBooksFp = booksFp;
+    trackedHistFp = histFp;
+    trackedTodayFp = todayFp;
+    cacheVersion++;
+  } else if (todayFp !== trackedTodayFp) {
+    isTodayDirty = true;
+    trackedTodayFp = todayFp;
     cacheVersion++;
   }
 }
@@ -323,10 +364,11 @@ export function ensureCache(now = new Date()) {
 }
 
 export function invalidateDayCache(key) {
+  const activeToday = cachedTodayKey || dayKey(new Date());
   if (!key) {
     isTodayDirty = true;
     isHistoricalDirty = true;
-  } else if (key === cachedTodayKey) {
+  } else if (key === activeToday) {
     isTodayDirty = true;
   } else {
     isHistoricalDirty = true;
@@ -339,6 +381,8 @@ export function invalidateAllBuckets() {
   isTodayDirty = true;
   historicalBuckets.clear();
   todayBucket = null;
+  trackedHistFp = '';
+  trackedTodayFp = '';
   cacheVersion++;
 }
 
@@ -360,9 +404,9 @@ export function getDayCacheVersion(now = new Date()) {
   return cacheVersion;
 }
 
-// Global subscription to bus notify: keep today's bucket fresh
+// Global subscription to bus notify: keep today's bucket fresh without invalidating history
 subscribe(() => {
-  invalidateDayCache();
+  invalidateDayCache(dayKey(new Date()));
 });
 
 // Test hook

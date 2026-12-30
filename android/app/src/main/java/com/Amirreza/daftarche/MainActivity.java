@@ -8,7 +8,6 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
-import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -93,49 +92,10 @@ public class MainActivity extends BridgeActivity {
         });
         ViewCompat.requestApplyInsets(getWindow().getDecorView());
 
-        // Hardware back button navigation handling
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                WebView web = getBridge() == null ? null : getBridge().getWebView();
-                if (web != null) {
-                    String js = "(function() {"
-                        + "  if (typeof window.__daftarcheCloseTopDialog === 'function' && window.__daftarcheCloseTopDialog()) return true;"
-                        + "  var open = Array.from(document.querySelectorAll('.overlay, .sheet')).filter(function(el){ return !el.hidden && el.getClientRects().length > 0; });"
-                        + "  if (open.length > 0) {"
-                        + "    open[open.length - 1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));"
-                        + "    return true;"
-                        + "  }"
-                        + "  var reader = document.getElementById('readerView');"
-                        + "  if (reader && !reader.hidden) {"
-                        + "    window.dispatchEvent(new CustomEvent('close-reader'));"
-                        + "    return true;"
-                        + "  }"
-                        + "  var trail = window.history && window.history.state && window.history.state.trail;"
-                        + "  if (Array.isArray(trail) && trail.length > 1) {"
-                        + "    window.history.back();"
-                        + "    return true;"
-                        + "  }"
-                        + "  if (web.canGoBack()) {"
-                        + "    web.goBack();"
-                        + "    return true;"
-                        + "  }"
-                        + "  return false;"
-                        + "})()";
-                    web.evaluateJavascript(js, result -> {
-                        if (!"true".equals(result)) {
-                            setEnabled(false);
-                            getOnBackPressedDispatcher().onBackPressed();
-                            setEnabled(true);
-                        }
-                    });
-                    return;
-                }
-                setEnabled(false);
-                getOnBackPressedDispatcher().onBackPressed();
-                setEnabled(true);
-            }
-        });
+        /* Hardware back has one owner, not two: js/native.js listens through the
+           Capacitor App plugin and unwinds dialogs, the reader and the app's own
+           trail before it minimizes. A second Java callback here evaluated the
+           same steps again, so one press could run them twice. */
     }
 
     @Override
@@ -144,11 +104,6 @@ public class MainActivity extends BridgeActivity {
         if (cachedTop > 0 || cachedBottom > 0) {
             applyInsetsToWebView(cachedTop, cachedBottom);
         }
-    }
-
-    @Override
-    public void onBackPressed() {
-        getOnBackPressedDispatcher().onBackPressed();
     }
 
     private void applyInsetsToWebView(int top, int bottom) {

@@ -7,8 +7,8 @@
        controlled load, or a cache the browser evicted)
      · a navigation that is not the app document → the network answers, with the
        cached document as the offline fallback
-     · the versioned pdf.js build on the CDN → cache-first, because those URLs
-       are immutable and the Reader needs them to render offline
+     · the local vendored pdf.js assets (cmaps, standard_fonts, engine) →
+       cache-first, so the Reader works completely offline with zero CDN calls
    Book binaries and reading data never pass through here. Everything the Reader
    persists (pdf files, highlights, notes, focus history) lives in IndexedDB and
    is read directly by the app, so no user content is duplicated into a cache.
@@ -57,26 +57,28 @@ const SHELL = [
   'css/calendar.css',
   'css/components.css',
   'css/components2.css',
-  'css/fekrbaz.css',
   'css/focus.css',
-  'css/jingool.css',
-  'css/khabalo.css',
   'css/library.css',
   'css/onboarding.css',
   'css/overlays.css',
+  'css/pages.css',
   'css/planner.css',
   'css/profile.css',
+  'css/projects.css',
   'css/qorqori.css',
-  'css/rizolo.css',
   'css/settings.css',
   'css/states.css',
   'css/glass.css',
   'css/identity.css',
+  'css/notebook.css',
+  'css/search.css',
+  'css/today-v4.css',
+  'css/forms-v4.css',
+  'css/shell-v4.css',
   'css/worlds.css',
-  'css/world-re7.css',
-  'css/world-gtasa.css',
   'css/stats.css',
   'css/tasks.css',
+  'css/taskviews.css',
   'css/today.css',
   'css/journal.css',
   'css/study.css',
@@ -85,7 +87,6 @@ const SHELL = [
   'js/achievementsview.js',
   'js/app.js',
   'js/audio.js',
-  'js/auth-client.js',
   'js/backup.js',
   'js/birthday.js',
   'js/bus.js',
@@ -103,33 +104,34 @@ const SHELL = [
   'js/diagnostics.js',
   'js/dialog.js',
   'js/duepicker.js',
+  'js/ecosystem.js',
   'js/pickmenu.js',
   'js/taskedit.js',
   'js/taskrepo.js',
   'js/pdfpack.js',
-  'js/fekrbaz.js',
+  'js/fullbackup.js',
   'js/focus.js',
+  'js/formui.js',
+  'js/font.js',
+  'js/globalsearch.js',
   'js/focushistory.js',
-  'js/i18n.js',
   'js/insights.js',
   'js/jalali.js',
   'js/journal.js',
   'js/journal-logic.js',
   'js/journal-media.js',
+  'js/lazyload.js',
   'js/motion.js',
   'js/textsize.js',
   'js/worlds.js',
   'js/worlds-data.js',
-  'js/world-re7.js',
-  'js/world-gtasa-art.js',
-  'js/world-gtasa.js',
   'js/backup-nudge.js',
   'js/onboarding.js',
   'js/onboarding-copy.js',
-  'js/outbox.js',
+  'js/pages-data.js',
+  'js/pages-repo.js',
+  'js/pages-ui.js',
   'js/jalalical.js',
-  'js/jingool.js',
-  'js/khabalo.js',
   'js/ledger.js',
   'js/library.js',
   'js/list-window.js',
@@ -137,31 +139,47 @@ const SHELL = [
   'js/native.js',
   'js/notifications.js',
   'js/planner.js',
-  'js/push-service.js',
   'js/pwa.js',
   'js/profile.js',
   'js/progress.js',
+  'js/projects-data.js',
+  'js/projects-repo.js',
+  'js/projects-ui.js',
   'js/qorqori.js',
   'js/quickadd.js',
   'js/reader.js',
+  'js/reader-markup.js',
+  'js/reader-pdfjs.js',
+  'js/reader-goal.js',
+  'js/reader-timer.js',
+  'js/reader-view.js',
+  'js/reader-autoread.js',
   'js/reader-annotations.js',
   'js/reader-canvas.js',
+  'js/reader-sidebar.js',
   'js/reader-state.js',
-  'js/rizolo.js',
+  'js/reader-toolbar.js',
   'js/roll.js',
   'js/settings.js',
   'js/shortcuts.js',
   'js/storagewarn.js',
   'js/sharecard.js',
+  'js/sharecard-markup.js',
+  'js/sharecard-config.js',
+  'js/sharecard-paint.js',
+  'js/sharecard-canvas.js',
   'js/state.js',
   'js/stats.js',
   'js/store.js',
   'js/study.js',
+  'js/study-markup.js',
+  'js/study-export.js',
   'js/study-logic.js',
-  'js/sync-client.js',
-  'js/sync-projection.js',
+  'js/task-chips.js',
   'js/task-recurrence.js',
   'js/tasks.js',
+  'js/taskviews-data.js',
+  'js/taskviews-ui.js',
   'js/theme.js',
   'js/today.js',
   'js/tour.js',
@@ -170,6 +188,9 @@ const SHELL = [
   'js/week.js',
   'assets/fonts/Estedad-Mad.woff2',
   'assets/fonts/Estedad[wght].woff2',
+  'assets/fonts/Sheed-Black.woff2',
+  'assets/fonts/Sheed-Bold.woff2',
+  'assets/fonts/Sheed-SemiBold.woff2',
   'assets/icons/apple-touch-icon.png',
   'assets/icons/daftarche.ico',
   'assets/icons/favicon.svg',
@@ -177,35 +198,27 @@ const SHELL = [
   'assets/icons/icon-512.png',
   'assets/icons/icon-maskable-192.png',
   'assets/icons/icon-maskable-512.png',
-  'assets/characters/fekrbaz/fekrbaz.svg',
-  'assets/characters/jingool/jingool.svg',
-  'assets/characters/khabalo/khabalo.svg',
   'assets/characters/qorqori/qorqori.png',
-  'assets/characters/rizolo/rizolo.svg',
-  'assets/worlds/re7/bg-home.webp',
-  'assets/worlds/re7/bg-tasks.webp',
-  'assets/worlds/re7/bg-focus.webp',
-  'assets/worlds/re7/bg-library.webp',
-  'assets/worlds/re7/tex-grunge.webp',
-  'assets/worlds/re7/prop-recorder.webp',
-  'assets/worlds/re7/prop-med.webp',
-  'assets/worlds/re7/prop-phone.webp',
+  'assets/vendor/pdfjs/build/pdf.min.mjs',
+  'assets/vendor/pdfjs/build/pdf.worker.min.mjs',
 ];
 
 const ICON_PATHS = new Set(
   SHELL.filter(path => path.startsWith('assets/icons/')).map(path => new URL(shellURL(path)).pathname)
 );
 
-/* The page warms these files after activation. Other reader files are cached
-   when requested. Existing cached files are kept across updates. */
-const PDFJS_PREFIX = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/';
+/* The page warms these files after activation if they are not already in SHELL.
+   Other reader files (cmaps, standard_fonts) are runtime-cached when requested
+   and preserved across updates. */
+const LOCAL_PDFJS_PREFIX = shellURL('assets/vendor/pdfjs/');
 const PDFJS_ENTRIES = [
-  `${PDFJS_PREFIX}build/pdf.min.mjs`,
-  `${PDFJS_PREFIX}build/pdf.worker.min.mjs`,
+  `${LOCAL_PDFJS_PREFIX}build/pdf.min.mjs`,
+  `${LOCAL_PDFJS_PREFIX}build/pdf.worker.min.mjs`,
 ];
 
 const inScope = href => href.startsWith(BASE.href);
-const isPdfJs = href => href.startsWith(PDFJS_PREFIX);
+const isLocalPdfJs = href => href.startsWith(LOCAL_PDFJS_PREFIX);
+const isPdfJs = href => isLocalPdfJs(href);
 
 /* ── Install: fill the shell cache ── */
 self.addEventListener('install', event => {
@@ -251,9 +264,10 @@ let warmingPdf = null;
 function warmPdfCache() {
   if (warmingPdf) return warmingPdf;
   warmingPdf = (async () => {
+    const staticCache = await caches.open(STATIC_CACHE);
     const cache = await caches.open(RUNTIME_CACHE);
     await Promise.allSettled(PDFJS_ENTRIES.map(async href => {
-      if (await cache.match(href)) return;
+      if (await staticCache.match(href, { ignoreSearch: true }) || await cache.match(href)) return;
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), 10000);
       try {
@@ -285,40 +299,6 @@ self.addEventListener('notificationclick', event => {
       } catch { /* try the next window */ }
     }
     await self.clients.openWindow(target);
-  })());
-});
-
-/* ── Push: reminders delivered by the push server while the app is closed ──
-   Every notification is Persian, right-to-left, and carries the deep-link
-   context the notificationclick handler above consumes. */
-self.addEventListener('push', event => {
-  let data = { title: 'دفتَرچه', body: 'شما یک یادآوری جدید دارید!' };
-  if (event.data) {
-    try { data = event.data.json(); }
-    catch { data = { body: event.data.text() }; }
-  }
-  const options = {
-    body: data.body || '',
-    icon: projectURL(data.icon || 'assets/icons/icon-192.png'),
-    badge: projectURL(data.badge || 'assets/icons/icon-192.png'),
-    tag: data.tag || 'general-notification',
-    dir: 'rtl',
-    lang: 'fa',
-    data: data.data || { url: '/' },
-  };
-  event.waitUntil(self.registration.showNotification(data.title || 'دفتَرچه', options));
-});
-
-/* A subscription that the push service reports as gone (user cleared site
-   data, reinstalled, endpoint rotated) must be dropped server-side; the
-   page is told so it can re-subscribe on the next user interaction. */
-self.addEventListener('pushsubscriptionchange', event => {
-  event.waitUntil((async () => {
-    try { await event.subscription.unsubscribe(); } catch { /* already gone */ }
-    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const client of all) {
-      try { client.postMessage({ type: 'push-subscription-invalid' }); } catch { /* ignore */ }
-    }
   })());
 });
 
@@ -390,13 +370,21 @@ self.addEventListener('fetch', event => {
   /* Range requests must reach the server untouched. */
   if (request.headers.has('range')) return;
 
-  if (isPdfJs(target.href)) {
-    event.respondWith(cacheFirst(request, RUNTIME_CACHE));
+  if (isLocalPdfJs(target.href)) {
+    event.respondWith((async () => {
+      const staticCache = await caches.open(STATIC_CACHE);
+      const fromShell = await staticCache.match(request, { ignoreSearch: true });
+      if (fromShell) return fromShell;
+      return cacheFirst(request, RUNTIME_CACHE);
+    })());
     return;
   }
 
   /* Any other cross-origin resource is left to the network. */
   if (!inScope(target.href)) return;
+
+  /* API calls must never be served from the offline shell cache. */
+  if (target.pathname.startsWith(new URL(shellURL('api/')).pathname)) return;
 
   /* The worker itself is always fetched live, so an update is never blocked by
      a cached copy of the previous worker. */

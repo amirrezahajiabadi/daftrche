@@ -1,43 +1,33 @@
 import { state } from './state.js';
-import { PRIMARY_PAGES, MORE_PAGES } from './constants.js';
+import { PRIMARY_PAGES, MORE_PAGES, THEMES } from './constants.js';
 import { $ } from './utils.js';
 import { initMotion, prefersReducedMotion } from './motion.js';
 import { applyTextSize } from './textsize.js';
-import { initWorlds } from './worlds.js';
+import { applyFont } from './font.js';
 import { initBackupNudge } from './backup-nudge.js';
-import { saveName, safeSet, readString } from './store.js';
+import { ensureCss, ensurePageCss } from './lazyload.js';
+import { saveName, safeSet, readString, loadTourDone } from './store.js';
 import { initTheme } from './theme.js';
 import { notify } from './bus.js';
 import { initTasks, initAddForm, renderList, updateEmpty } from './tasks.js';
 import { initProgress } from './progress.js';
 import { initFocusPage, syncFocusPage } from './focus.js';
 import { initRoll } from './roll.js';
-import { initLibrary, renderShelf } from './library.js';
-import { initReader } from './reader.js';
-import { initProfile, renderProfile } from './profile.js';
-import { initSettings, renderSettings } from './settings.js';
-import { initInsights } from './insights.js';
-import { initStats, renderStats } from './stats.js';
-import { initShareCard } from './sharecard.js';
-import { initAchievements, renderAchievements } from './achievementsview.js';
+import { initLibrary, renderShelf, openGoal } from './library.js';
 import { initToday, renderToday } from './today.js';
-import { initJournalPage, renderJournalPage } from './journal.js';
-import { initStudyPage, renderStudyPage } from './study.js';
-import { initPlanner } from './planner.js';
-import { initCalendar, renderCalendar, openToday } from './calendar.js';
 import { initNotifications, notificationsSupported } from './notifications.js';
 import { initDuePicker } from './duepicker.js';
 import { initBirthday } from './birthday.js';
 import { initChangelogCheck } from './changelog.js';
-import { offerTour } from './tour.js';
-import { startOnboarding } from './onboarding.js';
 import { initModalContainment } from './modal.js';
 import { initPWA } from './pwa.js';
 import { initStorageWarning } from './storagewarn.js';
 import { initShortcuts } from './shortcuts.js';
 import { isNative, initNativeBackHandler, syncSystemBars, checkMinWebViewVersion } from './native.js';
 import { initDiagnostics } from './diagnostics.js';
-import { initSyncTriggers } from './sync-client.js';
+import { initProjectsUI } from './projects-ui.js';
+import { initTaskViewsUI } from './taskviews-ui.js';
+import { initPagesUI } from './pages-ui.js';
 
 /* Each section is initialized separately; an error in one section doesn't break the rest of the app */
 const safe = (name, fn) => {
@@ -56,43 +46,92 @@ const safe = (name, fn) => {
    and the same movement — one entry back through the trail, wherever it leads.
    A reader on the very first page has nowhere to go back to and is offered no
    control for it. */
-/* ═══ Route-Aware Progressive Hydration ═══
-   Pages that are not on screen at boot are initialized on demand or in idle slices,
-   keeping Total Blocking Time (TBT) under 50ms even under 4X CPU Slowdown. */
-const readyPages = new Set();
+/* ═══ Route-Aware Lazy Pages ═══
+   Only Today, Tasks and Focus — the screens a first load can land on — are part
+   of the initial module graph. Every other page is a dynamic import that starts
+   when the reader opens it for the first time, and its stylesheet arrives with
+   it (js/lazyload.js). Each page renders after its module is ready, so a slow
+   network shows an empty page for a moment instead of a blank or broken one. */
+const readyPages = new Map();
+const pageRenderers = {
+  today: renderToday,
+  tasks: renderList,
+  focus: syncFocusPage,
+  library: renderShelf,
+};
+const pageInit = {
+  tasks: () => { safe('تسک‌ها', initTasks); safe('فرم افزودن', initAddForm); safe('پیشرفت', initProgress); },
+  today: () => { safe('امروز', initToday); },
+  focus: () => { safe('تمرکز', initFocusPage); },
+  library: () => { safe('کتابخانه', initLibrary); },
+};
+const lazyInit = {
+  calendar: async () => {
+    const [cal, pl] = await Promise.all([import('./calendar.js'), import('./planner.js')]);
+    safe('تقویم', cal.initCalendar);
+    safe('برنامه‌ریزی هفتگی', pl.initPlanner);
+    pageRenderers.calendar = () => cal.renderCalendar();
+  },
+  stats: async () => {
+    const [st, ins] = await Promise.all([import('./stats.js'), import('./insights.js')]);
+    safe('آمار', st.initStats);
+    safe('بینش‌ها', ins.initInsights);
+    pageRenderers.stats = () => { st.renderStats(); ins.renderInsights(); };
+  },
+  profile: async () => {
+    const [pf, ac] = await Promise.all([import('./profile.js'), import('./achievementsview.js')]);
+    safe('پروفایل', pf.initProfile);
+    safe('نشان‌ها', ac.initAchievements);
+    /* The badges are a section of this page: both paint together so a return to
+       the profile after a change elsewhere never shows the old list. */
+    pageRenderers.profile = () => { pf.renderProfile(); ac.renderAchievements(); };
+  },
+  settings: async () => {
+    const mod = await import('./settings.js');
+    safe('تنظیمات', mod.initSettings);
+    pageRenderers.settings = () => mod.renderSettings();
+  },
+  journal: async () => {
+    const mod = await import('./journal.js');
+    safe('ژورنال', mod.initJournalPage);
+    pageRenderers.journal = () => mod.renderJournalPage();
+  },
+  study: async () => {
+    /* The study modals leave index.html with the page's own markup: the first
+       visit injects it once, before the page module starts. */
+    const [markup, mod] = await Promise.all([import('./study-markup.js'), import('./study.js')]);
+    const host = $('#studyHost');
+    if (host && !$('#studyCourseFormOverlay')) host.innerHTML = markup.STUDY_HTML;
+    safe('درس و برنامه', mod.initStudyPage);
+    pageRenderers.study = () => mod.renderStudyPage();
+  },
+};
+
+/* Load one page once. Core pages initialize on the spot; the rest import on
+   first visit. The returned promise settles when styles and module are ready,
+   and a failed load is forgotten so a later visit can try again. */
 export function ensurePageReady(page) {
   if (page === 'week') page = 'calendar';
   if (page === 'achv') page = 'profile';
-  if (readyPages.has(page)) return;
-  readyPages.add(page);
-  if (page === 'calendar' || page === 'week') {
-    safe('تقویم', initCalendar);
-    safe('برنامه‌ریزی هفتگی', initPlanner);
-  } else if (page === 'library') {
-    safe('کتابخانه', initLibrary);
-    safe('ریدر', initReader);
-  } else if (page === 'stats') {
-    safe('آمار', initStats);
-    safe('بینش‌ها', initInsights);
-    safe('کارت آمار', initShareCard);
-  } else if (page === 'profile' || page === 'achv') {
-    safe('پروفایل', initProfile);
-    safe('نشان‌ها', initAchievements);
-  } else if (page === 'settings') {
-    safe('تنظیمات', initSettings);
-  } else if (page === 'focus') {
-    safe('تمرکز', initFocusPage);
-  } else if (page === 'tasks') {
-    safe('تسک‌ها', initTasks);
-    safe('فرم افزودن', initAddForm);
-    safe('پیشرفت', initProgress);
-  } else if (page === 'today') {
-    safe('امروز', initToday);
-  } else if (page === 'journal') {
-    safe('ژورنال', initJournalPage);
-  } else if (page === 'study') {
-    safe('درس و برنامه', initStudyPage);
-  }
+  if (readyPages.has(page)) return readyPages.get(page);
+  const run = (async () => {
+    try {
+      if (pageInit[page]) pageInit[page]();
+      else if (lazyInit[page]) await lazyInit[page]();
+      /* Wait for the page's stylesheet too, so the page never paints unstyled. */
+      await ensurePageCss(page);
+    } catch (err) {
+      readyPages.delete(page);
+      console.error(`[دفتَرچه] خطا در بارگذاری صفحهٔ «${page}»:`, err);
+    }
+  })();
+  readyPages.set(page, run);
+  return run;
+}
+
+/* Paint an active page from its registered renderer. */
+function renderPage(page) {
+  pageRenderers[page]?.();
 }
 
 function initNavigation() {
@@ -185,18 +224,10 @@ function initNavigation() {
        In-list jumps still scroll smoothly — there the movement is the point. */
     window.scrollTo({ top: 0, behavior: 'instant' });
     scheduleGlider();
-    ensurePageReady(page);
-    if (page === 'today') renderToday();
-    if (page === 'stats') renderStats();
-    if (page === 'tasks') renderList(); // Keep the imperative list in sync with state
-    if (page === 'focus') syncFocusPage();
-    if (page === 'profile') renderProfile();
-    if (page === 'achv') renderAchievements();
-    if (page === 'settings') renderSettings();
-    if (page === 'calendar') renderCalendar();
-    if (page === 'study') renderStudyPage();
-    if (page === 'journal') renderJournalPage();
-    if (page === 'library') renderShelf();
+    ensurePageReady(page).then(() => {
+      const active = document.querySelector('.page.active');
+      if (active && active.id === `page-${page}`) renderPage(page);
+    });
 
     if (page !== 'library') {
       const rv = document.getElementById('readerView');
@@ -250,8 +281,28 @@ function initNavigation() {
   history.replaceState({ page: trail[0], trail }, '', '#' + trail[0]);
   reflect(trail[0]);
 
-  /* Any module can request a page change (avatar, frog start, stats entry) */
-  window.addEventListener('navigate', e => go(String(e.detail || '')));
+  /* Any module can request a page change (avatar, frog start, stats entry).
+     «achv» is no longer a page: it is the badge section of Profile, so the
+     same move lands on Profile and brings that section into view. */
+  const showBadgeSection = () => {
+    ensurePageReady('profile').then(() => {
+      const sec = $('#profileAchv');
+      if (sec) sec.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    });
+  };
+  window.addEventListener('navigate', e => {
+    const target = String(e.detail || '');
+    go(target);
+    if (target === 'achv') showBadgeSection();
+  });
+
+  /* Delegated avatar navigation so profile works immediately even before
+     lazy js/profile.js finishes loading (which binds ha.onclick itself). */
+  document.addEventListener('click', e => {
+    const ha = e.target.closest?.('.header-avatar');
+    if (!ha || ha.onclick) return;
+    go('profile');
+  });
 
   /* A press that turns into a dock drag lands through the drag itself; the
      click the browser still fires afterwards is the very same step again and
@@ -290,8 +341,38 @@ function initNavigation() {
   };
   if (moreSheet) {
     $('#moreClose')?.addEventListener('click', closeMore);
+    $('#moreSearchBtn')?.addEventListener('click', () => {
+      closeMore();
+      window.dispatchEvent(new CustomEvent('open-global-search'));
+    });
     moreSheet.addEventListener('click', e => { if (e.target === moreSheet) closeMore(); });
     moreSheet.addEventListener('keydown', e => { if (e.key === 'Escape') closeMore(); });
+    /* Drag-to-dismiss handle (hdshy.com-inspired mobile bottom sheet) */
+    const grab = $('#moreGrab');
+    if (grab) {
+      let startY = 0, dy = 0, dragging = false;
+      grab.addEventListener('pointerdown', e => {
+        dragging = true;
+        startY = e.clientY;
+        dy = 0;
+        moreSheet.classList.add('dragging');
+        grab.setPointerCapture?.(e.pointerId);
+      });
+      grab.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        dy = Math.max(0, e.clientY - startY);
+        moreSheet.style.transform = `translateY(${dy}px)`;
+      });
+      const endDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        moreSheet.classList.remove('dragging');
+        moreSheet.style.transform = '';
+        if (dy > 90) closeMore();
+      };
+      grab.addEventListener('pointerup', endDrag);
+      grab.addEventListener('pointercancel', endDrag);
+    }
     $('#moreList')?.addEventListener('click', e => {
       const item = e.target.closest('.more-item');
       if (!item) return;
@@ -687,17 +768,19 @@ function initSwipeNavigation(curPage, go) {
   document.addEventListener('pointercancel', onCancel);
 }
 
-/* An old address that still has to work. «هفته» was a page of its own before it
+/* Old addresses that still have to work. «هفته» was a page of its own before it
    became the calendar's week zoom, so a saved link lands on that week instead of
-   falling back to the first tab. */
-const PAGE_ALIASES = { week: 'calendar' };
+   falling back to the first tab. «نشان‌ها» moved into the profile; an old link
+   opens the profile where the badges now live. */
+const PAGE_ALIASES = { week: 'calendar', achv: 'profile' };
 
 /* The page named by the URL hash, if it names a real one — or an alias of one;
    otherwise the first tab. Used both at boot and when a history entry carries
    no state at all. */
 function startPage() {
   const h = (location.hash || '').replace(/^#/, '');
-  return document.getElementById(`page-${h}`) || PAGE_ALIASES[h] ? h : 'today';
+  const resolved = PAGE_ALIASES[h] || h;
+  return document.getElementById(`page-${resolved}`) ? resolved : 'today';
 }
 
 /* The dialog on top, if one is open — seen the same way the containment layer
@@ -715,6 +798,95 @@ function closeTopDialog() {
 if (typeof window !== 'undefined') {
   window.__daftarcheCloseTopDialog = closeTopDialog;
 }
+
+/* ═══ Lazy reader, goal and share card ═══
+   The app is the one listener for these events, so lazy loading never relies on
+   replaying an event to a listener that may not exist yet: each handler loads
+   what it needs, waits for it, then calls the real function. */
+let readerLoading = null;
+function ensureReader() {
+  ensurePageCss('library');
+  if (!readerLoading) {
+    readerLoading = import('./reader-markup.js')
+      .then(markup => {
+        const host = $('#readerHost');
+        if (host && !$('#readerView')) host.innerHTML = markup.READER_HTML;
+        return import('./reader.js');
+      })
+      .then(mod => {
+        safe('ریدر', mod.initReader);
+        return mod;
+      })
+      .catch(err => {
+        readerLoading = null;
+        console.error('[دفتَرچه] خطا در بارگذاری خواننده:', err);
+        return null;
+      });
+  }
+  return readerLoading;
+}
+window.addEventListener('open-book', e => {
+  const id = e.detail;
+  ensureReader()
+    .then(mod => mod?.openReader(id))
+    .catch(err => console.error('[دفتَرچه] خطا در باز کردن کتاب:', err));
+});
+window.addEventListener('open-goal', e => {
+  /* The goal sheet lives in the library module; make sure that page is
+     initialized before opening it from Today or the reader. */
+  ensurePageReady('library')
+    .then(() => openGoal(e.detail))
+    .catch(err => console.error('[دفتَرچه] خطا در باز کردن هدف مطالعه:', err));
+});
+
+function initShareCardTrigger() {
+  $('#shareStatsBtn')?.addEventListener('click', () => {
+    import('./sharecard.js')
+      .then(mod => {
+        mod.initShareCard();
+        return mod.openShareCard();
+      })
+      .catch(err => console.error('[دفتَرچه] خطا در بارگذاری کارت آمار:', err));
+  });
+}
+
+/* ═══ Lazy world card ═══
+   The world module costs nothing until a world theme is on screen — at boot or
+   after the reader picks one in settings. */
+const themeIsWorld = () =>
+  THEMES.some(t => t.family === 'world' && t.key === document.documentElement.dataset.theme);
+let worldsLoading = null;
+function ensureWorlds() {
+  if (!worldsLoading) {
+    worldsLoading = Promise.all([
+      ensureCss('css/worlds.css'),
+      import('./worlds.js'),
+    ])
+      .then(([, mod]) => { safe('دنیای تم', mod.initWorlds); })
+      .catch(err => {
+        worldsLoading = null;
+        console.error('[دفتَرچه] خطا در بارگذاری دنیای تم:', err);
+      });
+  }
+  return worldsLoading;
+}
+if (themeIsWorld()) ensureCss('css/worlds.css');
+window.addEventListener('theme-applied', () => { if (themeIsWorld()) ensureWorlds(); });
+
+const lazyOfferTour = () => {
+  if (loadTourDone()) return;
+  Promise.all([ensureCss('css/tour.css'), import('./tour.js')])
+    .then(([, mod]) => mod.offerTour())
+    .catch(err => console.error('[دفتَرچه] خطا در بارگذاری تور راهنما:', err));
+};
+const lazyStartOnboarding = onDone => {
+  Promise.all([ensureCss('css/onboarding.css'), import('./onboarding.js')])
+    .then(([, mod]) => mod.startOnboarding(onDone))
+    .catch(err => {
+      console.error('[دفتَرچه] خطا در بارگذاری ورود:', err);
+      if (typeof onDone === 'function') onDone();
+    });
+};
 
 /* ═══ Visibility ═══
    Marks the root while the app is not on screen so every ambient loop can be
@@ -743,7 +915,8 @@ function applyName() {
   if (gt) gt.textContent = greetBase() + (state.userName ? `، ${state.userName}` : '');
   const ti = $('#taskInput');
   if (ti) ti.placeholder = state.userName ? `${state.userName}، یه کار جدید بنویس…` : 'یه کار جدید بنویس…';
-  renderProfile();
+  /* Profile is lazy: a name change only matters there when that page is shown,
+     and renderPage('profile') reads state.userName fresh at that point. */
 }
 
 /* What to run once the name card has been answered — set only for the first
@@ -816,13 +989,54 @@ function initSearch() {
   });
 }
 
+/* ═══ Global search entry points ═══
+   The search module is loaded on first use, so the people who never search pay
+   nothing for it on the first load. Every page header gets the same search
+   button, and the rail and the «more» sheet carry their own doors. */
+function openGlobalSearchFromUi() {
+  import('./globalsearch.js')
+    .then(mod => mod.openGlobalSearch())
+    .catch(err => console.error('[دفتَرچه] خطا در باز کردن جستجو:', err));
+}
+
+function initGlobalSearchTriggers() {
+  window.addEventListener('open-global-search', e => {
+    const initial = typeof e.detail === 'string' ? e.detail : '';
+    const overlay = $('#searchOverlay');
+    if (overlay) {
+      import('./globalsearch.js').then(mod => mod.openGlobalSearch(initial));
+      return;
+    }
+    openGlobalSearchFromUi();
+  });
+  document.querySelectorAll('.page').forEach(page => {
+    const header = page.querySelector('header');
+    if (!header) return;
+    let actions = header.querySelector('.header-actions, .journal-header-actions, .study-header-actions');
+    if (!actions) {
+      actions = document.createElement('div');
+      actions.className = 'header-actions';
+      header.appendChild(actions);
+    }
+    if (actions.querySelector('.header-search-btn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'header-search-btn';
+    btn.setAttribute('aria-label', 'جستجوی سراسری');
+    btn.title = 'جستجو (Ctrl+K)';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>';
+    btn.addEventListener('click', openGlobalSearchFromUi);
+    actions.prepend(btn);
+  });
+  $('#railSearchBtn')?.addEventListener('click', openGlobalSearchFromUi);
+}
+
 /* ═══ Keyboard ═══ */
 function initKeyboard() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const ro = $('#rollOverlay'); if (ro && !ro.hidden) ro.hidden = true;
       const no = $('#nameOverlay'); if (no && !no.hidden && state.userName) no.hidden = true;
-      const ao = $('#avatarOverlay'); if (ao && !ao.hidden) ao.hidden = true;
     }
   });
 }
@@ -832,6 +1046,7 @@ function initKeyboard() {
 safe('عیب‌یابی', initDiagnostics);
 safe('حرکت', initMotion);
 safe('اندازهٔ متن', applyTextSize);
+safe('فونت', applyFont);
 safe('تم', initTheme);
 safe('وضعیت نمایش', initVisibility);
 /* Keeps focus inside whichever dialog is open and freezes the page behind it —
@@ -842,7 +1057,9 @@ safe('اسم', initName);
 ensurePageReady('tasks');
 ensurePageReady('today');
 safe('جستجو', initSearch);
+safe('جستجوی سراسری', initGlobalSearchTriggers);
 safe('کیبورد', initKeyboard);
+safe('کارت آمار', initShareCardTrigger);
 
 const dl = $('#dateLine');
 if (dl) dl.textContent = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
@@ -859,8 +1076,19 @@ safe('ناوبری', initNavigation);
 $('#todayDateBtn')?.addEventListener('click', () => {
   /* The date line is read as a date, so it opens the month of today with today
      selected, whichever month the page was left on. */
-  openToday();
-  window.dispatchEvent(new CustomEvent('navigate', { detail: 'calendar' }));
+  import('./calendar.js').then(cal => {
+    cal.openToday();
+    window.dispatchEvent(new CustomEvent('navigate', { detail: 'calendar' }));
+  }).catch(err => console.error('[دفتَرچه] خطا در بارگذاری تقویم:', err));
+});
+
+$('#headerWeek')?.addEventListener('click', event => {
+  const day = event.target.closest('button[data-date]');
+  if (!day) return;
+  import('./calendar.js').then(cal => {
+    cal.openCalendarDate(new Date(day.dataset.date + 'T12:00:00'));
+    window.dispatchEvent(new CustomEvent('navigate', { detail: 'calendar' }));
+  }).catch(err => console.error('[دفتَرچه] خطا در بارگذاری تقویم:', err));
 });
 
 function initIOSInstallGuide() {
@@ -894,36 +1122,31 @@ if (isNative()) {
 
 /* 2. Progressive Hydration: Chunk non-critical initializations into idle/macro slices
    keeping every turn under 15ms so TBT remains 0ms even under 4X CPU Slowdown */
+const onboardingKey = 'daftarche-onboarding-complete';
+const needsOnboarding = !state.userName && readString(onboardingKey) !== '1';
 const deferredTasks = [
   () => {
-    safe('دنیای تم', initWorlds);
+    if (themeIsWorld()) ensureWorlds();
     ensurePageReady('focus');
     safe('رولت', initRoll);
     safe('مهلت', initDuePicker);
     safe('تولد', initBirthday);
+    safe('پروژه‌ها', initProjectsUI);
+    safe('نماهای کار', initTaskViewsUI);
+    safe('صفحات', initPagesUI);
   },
   () => {
-    ensurePageReady('calendar');
-    ensurePageReady('study');
-    ensurePageReady('journal');
-    ensurePageReady('library');
-    ensurePageReady('settings');
-  },
-  () => {
-    ensurePageReady('profile');
-    ensurePageReady('stats');
     safe('یادآوری پشتیبان', initBackupNudge);
     safe('هشدار ذخیره‌سازی', initStorageWarning);
     safe('میانبرها', initShortcuts);
     safe('راهنمای نصب iOS', initIOSInstallGuide);
     safe('پوستهٔ آفلاین', initPWA);
-    safe('همگام‌سازی ابری', initSyncTriggers);
     if (notificationsSupported()) safe('یادآوری‌ها', () => initNotifications(() => (Array.isArray(state.tasks) ? state.tasks : []).filter(t => t && !t.deletedAt)));
   },
   () => {
-    if (state.userName) {
+    if (!needsOnboarding) {
       safe('چی خبر', initChangelogCheck);
-      safe('تور راهنما', offerTour);
+      safe('تور راهنما', lazyOfferTour);
     }
   }
 ];
@@ -950,14 +1173,21 @@ if (typeof requestIdleCallback === 'function') {
 
 window.addEventListener('daftarche:sync-updated', () => {
   renderList();
+  /* A background sync merged new data from the account: repaint the pages from
+     the stored state instead of asking the person to reload. */
+  import('./settings.js')
+    .then(mod => mod.hydrateStateAfterRestore())
+    .catch(err => console.error('[دفتَرچه] خطا در تازه‌سازی پس از همگام‌سازی:', err));
 });
 
 /* First visit: stay on the Today page and ask for the name */
-if (!state.userName) {
+if (needsOnboarding) {
+  ensureCss('css/onboarding.css');
   safe('اولین بازدید', () => openNameModal(false, () => {
     /* name → goal → first task → tour → release notes */
-    safe('ورود', () => startOnboarding(() => {
-      safe('تور راهنما', offerTour);
+    safe('ورود', () => lazyStartOnboarding(() => {
+      safeSet(onboardingKey, '1');
+      safe('تور راهنما', lazyOfferTour);
       safe('چی خبر', initChangelogCheck);
     }));
   }));

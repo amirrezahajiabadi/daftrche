@@ -10,9 +10,8 @@
    page; the per-year table is what carries the year's own solar rows, the ones
    whose Jalali day moves with the Gregorian calendar they were written on.
 
-   Lunar (Hijri) occasions are not here at all. They move with the moon and
-   would need a table that grows every year; this calendar is the official Solar
-   Hijri one and Iran's own occasions (js/calendar-data.js). */
+   Official Iranian solar and lunar (Hijri) occasions in RANGE live in YEARS;
+   outside RANGE, fixed solar occasions continue to answer from FIXED. */
 
 import { jalaliToDate, jalaliDaysInMonth } from './jalali.js';
 import { TITLES, FIXED, YEARS, RANGE } from './calendar-data.js';

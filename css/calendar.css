@@ -22,63 +22,44 @@
    the middle — a left arrow cannot be read as anything else. */
 .pcal-bar{display:flex;flex-direction:column;gap:5px;align-items:stretch;padding:2px 0 10px}
 .pcal-head{display:flex;align-items:center;justify-content:center;gap:12px}
-.pcal-nav{flex:0 0 auto;width:34px;height:34px;border:1.5px solid var(--border);border-radius:50%;
+.pcal-nav{position:relative;flex:0 0 auto;width:36px;height:36px;border:1.5px solid var(--border);border-radius:50%;
   background:var(--surface);color:var(--accent);display:grid;place-items:center;cursor:pointer;
-  transition:background var(--duration-fast),border-color var(--duration-fast),color var(--duration-fast)}
+  transition:background var(--duration-fast),border-color var(--duration-fast),color var(--duration-fast),transform var(--duration-fast)}
+.pcal-nav::after{content:'';position:absolute;inset:-5px;border-radius:50%}
+.pcal-nav:active{transform:scale(.94)}
 @media (hover:hover){.pcal-nav:hover{background:var(--accent-soft);border-color:var(--accent)}}
 .pcal-nav:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 .pcal-title{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
 .pcal-range{min-width:0;text-align:center;font-family:var(--font-personality);font-size:19px;font-weight:700;color:var(--text);white-space:nowrap}
 .pcal-sub{display:flex;flex-direction:column;align-items:center;gap:1px;margin:0;text-align:center;
-  font-family:var(--font-ui);font-size:11px;font-weight:500;color:var(--muted);line-height:1.7;
+  font-family:var(--font-ui);font-size:11.5px;font-weight:500;color:var(--muted);line-height:1.7;
   font-variant-numeric:tabular-nums}
-/* The year is a jump, not a step: the month is walked a month at a time and the
-   year is left behind in one move. It wears the app's select pill (.sm-btn, in
-   css/components.css) so the jump opens on this page's paper instead of in the
-   phone's white system menu — the one thing a native list could not borrow from
-   the round arrows beside it. Only the width is the calendar's own: five digits
-   and a caret, no more, because the month's name shares the row. */
 .pcal-title .sm-btn{max-width:104px}
-/* The one way back to today, filled and as wide as the calendar: a paper
-   calendar's last line rather than another word in the toolbar. */
-.pcal-today-btn{width:100%;min-height:44px;margin-block-start:10px;border:0;border-radius:var(--radius-sm);
+/* The one way back to today, filled when away and calm when already on today. */
+.pcal-today-btn{width:100%;min-height:44px;margin-block-start:10px;border:1px solid transparent;border-radius:var(--radius-sm);
   background:var(--accent);color:var(--color-text-on-accent);font-family:var(--font-ui);font-size:13px;
-  font-weight:700;cursor:pointer;transition:background var(--duration-fast)}
-@media (hover:hover){.pcal-today-btn:hover{background:var(--color-accent-strong)}}
+  font-weight:700;cursor:pointer;transition:background var(--duration-fast),color var(--duration-fast),border-color var(--duration-fast),transform var(--duration-fast)}
+.pcal-today-btn:active:not(:disabled){transform:scale(.98)}
+.pcal-today-btn.is-here,.pcal-today-btn:disabled{
+  background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 22%,transparent);
+  color:var(--color-accent-text);cursor:default;font-weight:600;opacity:.85}
+@media (hover:hover){.pcal-today-btn:not(:disabled):hover{background:var(--color-accent-strong)}}
 .pcal-today-btn:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 
 /* ── The page ──
-   The month on the reading side and the day beside it: one column on a phone,
-   where the day arrives under the grid the finger just left, and two from
-   1024px, where the month stays in view while the day scrolls. */
-.cal-body{display:flex;flex-direction:column;gap:18px;min-width:0}
-.cal-main{display:flex;flex-direction:column;gap:12px;min-width:0}
-/* The `pcal-` prefix is load-bearing here: `.cal-day` already belongs to the two
-   date pickers' day buttons (css/overlays.css), and a host that borrowed the
-   name wore their 44px square. */
-.pcal-day{min-width:0}
+   On phones, the selected day sits right beneath the calendar grid before the
+   longer month occasions card so tapping a day reveals its plan immediately. */
+.cal-body{display:flex;flex-direction:column;gap:16px;min-width:0}
+.cal-main{display:flex;flex-direction:column;gap:12px;min-width:0;order:1}
+.pcal-day{min-width:0;order:2}
+#calMonthList{order:3}
 
-/* ── The month ──
-   A ruled page rather than forty-two buttons: one hairline under the weekday
-   row and one between weeks, and nothing between days. That single line is what
-   lets seven columns of Persian digits read as a calendar instead of as a crowd
-   of numbers, and it costs no colour of its own.
-
-   The digit and its occasion dot share one round well, so every number in the
-   grid stands on the same centre line — with the dot as a sibling, a day that
-   had one pushed its digit a pixel or two above a day that did not, and the
-   whole month looked hand-set. The well is also what hover, today and the
-   selection paint: the tap target is the square, the thing that changes is the
-   circle, so a selection never reshapes the cell it sits in. */
 .pcal-wrap{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);
-  border-radius:var(--radius);padding:12px;box-shadow:var(--shadow-sm)}
-/* The weekday row is a filled band, the way a printed calendar has one: it is
-   the only full-width colour in the grid, so the eye lands on the seven columns
-   before it reads a single number. */
+  border-radius:var(--radius);padding:14px;box-shadow:var(--shadow-sm)}
 .pcal-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--accent);
   border-radius:var(--radius-sm);padding:8px 2px}
 .pcal-dow span{text-align:center;font-family:var(--font-ui);font-size:11.5px;font-weight:700;
-  color:var(--color-text-on-accent);letter-spacing:.02em}
+  color:var(--color-text-on-accent)}
 .pcal-grid{display:flex;flex-direction:column;margin-block-start:6px}
 .pcal-row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
   border-block-end:1px solid color-mix(in srgb,var(--border) 55%,transparent);
@@ -87,75 +68,59 @@
 .pcal-row.has-sel,
 .pcal-row:has(.pcal-cell.sel){background:color-mix(in srgb,var(--accent) 4.5%,transparent)}
 
-.pcal-cell{position:relative;display:grid;place-items:center;min-height:54px;min-width:0;padding:0;
+.pcal-cell{position:relative;display:grid;place-items:center;min-height:58px;min-width:0;padding:3px 0 9px;
   border:0;background:transparent;color:var(--text);font-family:var(--font-ui);cursor:pointer;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-/* The number is the calendar, so it is set as one: bold at every size, with the
-   Gregorian day in the small line under it. The digits share a width, so a 7
-   never stands in a column of 1s of its own making. */
 .pcal-num{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   width:42px;height:42px;border-radius:var(--radius-sm);font-size:15.5px;font-weight:700;line-height:1.05;
   font-variant-numeric:tabular-nums;
   transition:background var(--duration-fast),box-shadow var(--duration-fast),color var(--duration-fast)}
-.pcal-g{font-size:9.5px;font-weight:500;color:var(--muted);line-height:1;font-variant-numeric:tabular-nums}
-/* The occasion dot moves to the cell's corner: the two digits own the column now,
-   and a third item inside the well would push them off centre. */
+.pcal-g{font-size:10px;font-weight:500;color:var(--muted);line-height:1;font-variant-numeric:tabular-nums}
 .pcal-mark{position:absolute;inset-block-start:6px;inset-inline-end:8px;width:4px;height:4px;
   border-radius:50%;background:transparent}
 .pcal-cell.has-occ .pcal-mark{background:var(--accent)}
-/* The day's plan, in the week strip's own vocabulary: a 3px bar that fills with
-   what is done. It sits under the well, so it never pushes a number around, and
-   a day nobody planned shows no track at all. */
-.pcal-plan{position:absolute;inset-block-end:6px;inset-inline-start:50%;transform:translateX(-50%);
+.pcal-cell.is-birthday.has-occ .pcal-mark{inset-inline-end:auto;inset-inline-start:8px}
+/* Centered physically & logically in both RTL and LTR without translate drift */
+.pcal-plan{position:absolute;inset-block-end:4px;inset-inline:0;margin-inline:auto;
   width:20px;height:3px;border-radius:var(--radius-pill);background:transparent;overflow:hidden}
 .pcal-plan.has{background:color-mix(in srgb,var(--muted) 18%,transparent)}
 .pcal-plan i{display:block;height:100%;width:0;border-radius:var(--radius-pill);background:var(--accent);
   transition:width var(--duration-base) var(--ease-out)}
-/* The grid is «armed» for the length of a drag (js/planner.js): the days lift a
-   shade so the hand already looking for a place to drop has one. */
 .pcal-grid.armed .pcal-cell{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .pcal-cell.drop{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .pcal-cell.flash{animation:wk-pulse .7s var(--ease-out)}
 
-/* A day of another month is readable and still a door into that month, but it
-   is not the page being read, so the digit steps back and its dot with it. */
 .pcal-cell.out .pcal-num{color:var(--muted)}
+.pcal-cell.out .pcal-g{opacity:.72}
 .pcal-cell.out .pcal-mark{background:color-mix(in srgb,var(--accent) 40%,transparent)}
-/* Friday is the weekend and reads quiet; an occasion holiday is the day off the
-   calendar is telling the reader about, so it takes the danger colour — the one
-   meaning colour the app already uses for a day nobody works. */
 .pcal-cell.friday .pcal-num{color:var(--muted)}
 .pcal-cell.holiday .pcal-num{color:var(--color-danger);font-weight:700}
 .pcal-cell.holiday .pcal-mark{background:var(--color-danger)}
-/* Today is the month's only filled well, so it is found without a legend, and
-   the dot inside it takes the ink that sits on that fill. */
 .pcal-cell.today .pcal-num{background:var(--accent);color:var(--color-text-on-accent);font-weight:700}
 .pcal-cell.today .pcal-g{color:color-mix(in srgb,var(--color-text-on-accent) 82%,transparent)}
 .pcal-cell.today .pcal-mark{background:var(--color-text-on-accent)}
 .pcal-cell.today.holiday .pcal-num{background:var(--color-danger);color:var(--color-text-on-danger)}
 .pcal-cell.today.holiday .pcal-g{color:color-mix(in srgb,var(--color-text-on-danger) 82%,transparent)}
 .pcal-cell.today.holiday .pcal-mark{background:var(--color-text-on-danger)}
-/* The selection is a ring on the well. Today keeps its fill — the colour that
-   says «today» must not be repainted by a tap — and a selected holiday keeps
-   the danger ink it was already wearing. */
 .pcal-cell.sel .pcal-num{background:var(--accent-soft);color:var(--color-accent-text);
   box-shadow:inset 0 0 0 1.5px var(--accent)}
-.pcal-cell.sel.holiday .pcal-num{color:var(--color-danger);box-shadow:inset 0 0 0 1.5px var(--color-danger)}
+.pcal-cell.sel.holiday .pcal-num{background:color-mix(in srgb,var(--color-danger) 12%,transparent);
+  color:var(--color-danger);box-shadow:inset 0 0 0 1.5px var(--color-danger)}
 .pcal-cell.sel.today .pcal-num{background:var(--accent);color:var(--color-text-on-accent);
-  box-shadow:inset 0 0 0 2px var(--color-text-on-accent)}
+  box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent)}
 .pcal-cell.sel.today.holiday .pcal-num{background:var(--color-danger);color:var(--color-text-on-danger);
-  box-shadow:inset 0 0 0 2px var(--color-text-on-danger)}
+  box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--color-danger)}
 .pcal-cell:focus-visible{outline:2px solid var(--color-focus);outline-offset:-2px;border-radius:var(--radius-xs)}
-@media (hover:hover){.pcal-cell:not(.sel):hover .pcal-num{background:color-mix(in srgb,var(--accent) 10%,transparent)}}
+@media (hover:hover){.pcal-cell:not(.sel):not(.today):hover .pcal-num{background:color-mix(in srgb,var(--accent) 10%,transparent)}}
 
 /* Birthday highlight in the month grid */
 .pcal-bday-badge{position:absolute;inset-block-start:1px;inset-inline-end:4px;display:flex;align-items:center;justify-content:center;color:var(--color-warning);pointer-events:none;z-index:1}
 .pcal-bday-badge svg{width:11px;height:11px}
 .pcal-cell.out .pcal-bday-badge{opacity:.4}
-.pcal-cell.is-birthday .pcal-num{box-shadow:0 0 0 1.5px var(--color-warning),0 0 8px color-mix(in srgb,var(--color-warning) 35%,transparent)}
-.pcal-cell.is-birthday.sel .pcal-num{box-shadow:inset 0 0 0 1.5px var(--accent),0 0 0 1.5px var(--color-warning),0 0 8px color-mix(in srgb,var(--color-warning) 40%,transparent)}
-.pcal-cell.is-birthday.today .pcal-num{box-shadow:0 0 0 2px var(--color-warning),0 0 10px color-mix(in srgb,var(--color-warning) 50%,transparent)}
-.pcal-cell.is-birthday.today.sel .pcal-num{box-shadow:inset 0 0 0 2px var(--color-text-on-accent),0 0 0 2px var(--color-warning),0 0 10px color-mix(in srgb,var(--color-warning) 50%,transparent)}
+.pcal-cell.is-birthday .pcal-num{box-shadow:0 0 0 1.5px var(--color-warning)}
+.pcal-cell.is-birthday.sel .pcal-num{box-shadow:inset 0 0 0 1.5px var(--accent),0 0 0 1.5px var(--color-warning)}
+.pcal-cell.is-birthday.today .pcal-num{box-shadow:0 0 0 2px var(--color-warning)}
+.pcal-cell.is-birthday.today.sel .pcal-num{box-shadow:inset 0 0 0 2px var(--color-text-on-accent),0 0 0 2px var(--color-warning)}
 .pcal-cell.out.is-birthday .pcal-num{box-shadow:0 0 0 1px color-mix(in srgb,var(--color-warning) 45%,transparent)}
 
 /* ── The selected day ──
@@ -185,18 +150,26 @@
    A card under the calendar, printed the way a diary prints them: the month's
    name on top, then one line per occasion with its day in a chip. */
 .pcal-month{display:flex;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--border);
-  border-radius:var(--radius);padding:14px 14px 8px;box-shadow:var(--shadow-sm)}
-.pcal-month-title{margin:0 0 6px;text-align:center;font-family:var(--font-personality);font-size:16px;
-  font-weight:700;color:var(--text)}
-.pcal-list-row:last-child{border-block-end:0}
+  border-radius:var(--radius);padding:14px;box-shadow:var(--shadow-sm)}
+.pcal-month-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}
+.pcal-month-title{margin:0;font-family:var(--font-personality);font-size:15px;font-weight:700;color:var(--text);
+  display:flex;align-items:center;gap:8px;min-width:0}
+.pcal-month-title::before{content:'';width:14px;height:4px;border-radius:var(--radius-pill);background:var(--accent-soft);flex-shrink:0}
+.pcal-month-count{flex:0 0 auto;font-family:var(--font-ui);font-size:11px;font-weight:600;
+  padding:2px 9px;border-radius:var(--radius-pill);color:var(--color-accent-text);background:var(--accent-soft);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.pcal-month-count[hidden]{display:none}
 .pcal-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .pcal-list-row{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;
-  background:transparent;border:0;border-block-end:1px solid var(--color-border);
-  padding:8px 2px;text-align:start;font-family:var(--font-ui);cursor:pointer;color:var(--text);
+  background:transparent;border:0;border-block-end:1px solid var(--color-border);border-radius:var(--radius-xs);
+  padding:8px 6px;text-align:start;font-family:var(--font-ui);cursor:pointer;color:var(--text);
   touch-action:manipulation;
   transition:color var(--duration-fast),background var(--duration-fast)}
+li:last-child>.pcal-list-row,.pcal-list-row:last-child{border-block-end:0}
 .pcal-list-row:focus-visible{outline:2px solid var(--color-focus);outline-offset:-2px;border-radius:var(--radius-xs)}
-@media (hover:hover){.pcal-list-row:hover{color:var(--accent)}}
+@media (hover:hover){.pcal-list-row:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 5%,transparent)}}
+.pcal-list-row.is-sel{background:color-mix(in srgb,var(--accent) 9%,transparent);border-block-end-color:transparent}
+.pcal-list-row.is-sel .pcal-list-title{color:var(--color-accent-text);font-weight:600}
 .pcal-list-row.is-birthday{background:color-mix(in srgb,var(--color-warning) 8%,transparent);border-radius:var(--radius-sm);padding-inline:6px}
 .pcal-list-row.is-birthday .pcal-list-day{background:color-mix(in srgb,var(--color-warning) 20%,transparent);color:var(--color-warning);font-weight:700}
 .pcal-list-row.is-birthday .pcal-list-title{color:var(--color-warning);font-weight:700}
@@ -208,15 +181,20 @@
   font-variant-numeric:tabular-nums}
 .pcal-list-row.is-holiday .pcal-list-day{background:color-mix(in srgb,var(--color-danger) 12%,transparent);
   color:var(--color-danger)}
-.pcal-list-title{flex:1;min-width:0;font-size:13px;font-weight:500;line-height:1.9;word-break:break-word}
-.pcal-list-empty{list-style:none;padding:14px 2px;font-size:12.5px;font-weight:400;color:var(--muted);line-height:1.9}
-.pcal-note{margin:0;font-size:11.5px;font-weight:400;color:var(--muted);line-height:1.9}
+.pcal-list-title{flex:1;min-width:0;font-size:13px;font-weight:500;line-height:1.85;word-break:break-word}
+.pcal-list-empty{list-style:none;padding:16px 10px;text-align:center;font-size:12.5px;font-weight:400;color:var(--muted);line-height:1.9;
+  background:color-mix(in srgb,var(--color-bg) 70%,transparent);border:1.5px solid var(--border);border-radius:var(--radius-md)}
+.pcal-note{margin:0;padding-top:2px;font-size:11.5px;font-weight:400;color:var(--muted);line-height:1.9}
 
 /* ── The way in from Today ──
    The date line sits where the reader already reads the date; making it the door
    puts the calendar one tap away without a new tab in the bar. */
-.today-date-link{display:inline-flex;align-items:center;gap:6px;min-height:32px;max-width:100%;
-  border:none;background:transparent;color:inherit;font:inherit;padding:2px 0;cursor:pointer;text-align:start}
+.today-date-link{display:inline-flex;align-items:center;gap:7px;min-height:44px;max-width:100%;
+  border:none;border-radius:var(--radius-pill);
+  background:var(--accent-soft);color:var(--color-accent-text);font:inherit;padding:4px 12px;cursor:pointer;text-align:start;
+  transition:transform var(--duration-fast),background-color var(--duration-fast)}
+.today-date-link:hover{background:color-mix(in srgb,var(--color-accent) 18%,transparent)}
+.today-date-link:active{transform:scale(.97)}
 .today-date-link .subtitle{margin:0}
 .today-date-link svg{flex:0 0 auto;color:var(--muted);transition:color var(--duration-fast)}
 .today-date-link:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;border-radius:var(--radius-xs)}
@@ -233,23 +211,17 @@
   #page-calendar .app{max-width:1200px}
   #page-calendar main.app{display:grid;grid-template-columns:minmax(0,1fr);row-gap:14px;align-items:start}
 
-  /* The zoom on the reading side (col 1: month calendar + occasions) and the day beside it (col 2). */
-  /* Equal columns, one gap: the month and its day read as the two halves of one
-     spread rather than a wide panel beside a narrow sidebar. */
   .cal-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
     grid-template-rows:auto auto;column-gap:22px;row-gap:18px;align-items:start}
-  /* The month stays on screen while the day scrolls, so a drag target is never
-     off-screen: the whole point of the two-column shape. */
-  /* Nothing here is sticky: the calendar is a page, not a toolbar, and a month
-     that followed the scroll down past itself stopped reading as one. */
   .cal-main{grid-column:1;grid-row:1;min-width:0}
   .pcal-day{grid-column:2;grid-row:1 / span 2}
   #calMonthList{grid-column:1;grid-row:2}
-  .pcal-wrap{padding:16px}
+  .cal-main,.pcal-day,#calMonthList{order:0}
+  .pcal-wrap,.pcal-month{padding:16px 18px}
 
-  .pcal-cell{min-height:62px}
+  .pcal-cell{min-height:64px}
   .pcal-num{width:46px;height:46px;font-size:16px}
-  .pcal-g{font-size:10px}
+  .pcal-g{font-size:10.5px}
 }
 @media (min-width:641px) and (max-width:1023.9px){
   #page-calendar .app{max-width:640px}
@@ -258,16 +230,16 @@
 @media (max-width:400px){
   .pcal-plan{width:18px}
   .pcal-head{gap:8px}
-  .pcal-nav{width:32px;height:32px}
-  .pcal-wrap{padding:10px}
-  .pcal-cell{min-height:52px}
+  .pcal-nav{width:34px;height:34px}
+  .pcal-wrap,.pcal-month{padding:12px}
+  .pcal-cell{min-height:54px}
   .pcal-num{width:38px;height:38px;font-size:14.5px}
   .pcal-range{font-size:17px}
   .pcal-title .sm-btn{font-size:12px;max-width:92px}
-  .pcal-today-btn{min-height:42px;font-size:12.5px}
+  .pcal-today-btn{min-height:44px;font-size:12.5px}
 }
 @media (max-width:360px){
-  .pcal-wrap{padding:9px}
+  .pcal-wrap,.pcal-month{padding:10px}
   .pcal-cell{min-height:50px}
   .pcal-num{width:35px;height:35px;font-size:14px}
   .pcal-mark{width:3px;height:3px}

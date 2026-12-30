@@ -75,6 +75,7 @@ function meridiemOf(tod) {
    noon; anything else is already a 24-hour reading. */
 function to24h(h, tod) {
   const kind = meridiemOf(tod);
+  if (h === 12 && (kind === 'am' || tod === 'شب')) return 0;
   if (kind === 'pm') return h < 12 ? h + 12 : h;
   if (kind === 'noon') {
     if (h === 12) return 12;
@@ -96,8 +97,7 @@ function findTimeSpan(norm) {
   );
   for (const m of norm.matchAll(re)) {
     const str = m[0];
-    if (/ساعت/.test(str) || /\d{1,2}:\d{2}/.test(str)) return m;
-    if (new RegExp(`(?:^|\\s)${m[1]}\\s+تا\\s+${m[3]}(?:\\s|$)`).test(norm)) return m;
+    if (m[5] || /ساعت|\d{1,2}:\d{2}|\sتا\s/.test(str)) return m;
   }
   return null;
 }
@@ -129,7 +129,7 @@ export function parseQuickAdd(rawInput, refDate = new Date()) {
   if (hashMatches) {
     for (const h of hashMatches) {
       const tag = h.slice(1).replace(/[_\s]/g, '');
-      const mapped = CATEGORY_MAP[tag];
+      const mapped = Object.hasOwn(CATEGORY_MAP, tag) ? CATEGORY_MAP[tag] : null;
       const known = mapped || (DIRECT_CATS.includes(tag) ? tag : null);
       if (!known) continue;   /* an unknown tag is left in the title, not eaten */
       if (cat) continue;      /* a category was already spoken for */
@@ -154,7 +154,7 @@ export function parseQuickAdd(rawInput, refDate = new Date()) {
   ];
 
   for (const { re, mins } of durPhrases) {
-    const m = norm.match(re);
+    const m = norm.match(new RegExp('(?<![\\p{L}\\d.,/٫])' + re.source, 'u'));
     if (m) {
       durationMin = mins;
       const idx = m.index;
@@ -172,7 +172,7 @@ export function parseQuickAdd(rawInput, refDate = new Date()) {
        the Persian decimal mark are accepted. */
     const numDurMatch = norm.match(/(?:به\s+مدت\s+)?(\d+(?:[.,/٫]\d+)?)\s*(دقیقه|ساعت)/);
     if (numDurMatch) {
-      const val = parseFloat(numDurMatch[1].replace(/[٫,]/g, '.'));
+      const val = Number(numDurMatch[1].replace(/[٫,/]/g, '.'));
       const unit = numDurMatch[2];
       /* A duration is kept in whole minutes: 3.5 ساعت is 210, and a fractional
          minute is rounded to the nearest one. */
@@ -268,7 +268,7 @@ export function parseQuickAdd(rawInput, refDate = new Date()) {
   ];
 
   for (const { re, offset } of relDates) {
-    const m = norm.match(re);
+    const m = norm.match(new RegExp('(?<![\\p{L}\\p{M}\\u200c])' + re.source + '(?![\\p{L}\\p{M}\\u200c])', 'u'));
     if (m) {
       dueDate = shiftKey(todayStr, offset);
       const idx = m.index;

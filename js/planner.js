@@ -18,14 +18,13 @@
 
 import { state, getTask } from './state.js';
 import {
-  $, esc, dayKey, faNum, faDigits, dateFromKey, shiftKey, formatClock, parseTimeRange,
+  $, esc, dayKey, faNum, faDigits, dateFromKey, shiftKey, formatClock, formatDuration, parseTimeRange,
 } from './utils.js';
 import { subscribe } from './bus.js';
 import { addTask, setTaskDone, collapse, timeRangeLabel, moveTaskToDay, applyEdits } from './tasks.js';
 import { mountSelectMenu } from './pickmenu.js';
-import { openTaskEditor } from './taskedit.js';
 import { collectTotals } from './ledger.js';
-import { ICONS, MOODS, LIB_ICONS } from './constants.js';
+import { ICONS, MOODS, LIB_ICONS, CATS } from './constants.js';
 import { dateToJalali, jalaliToGregorian, JALALI_MONTHS } from './jalali.js';
 import { GREGORIAN_MONTHS, occasionsOf, isFriday } from './calendarmodel.js';
 import { pickerRow } from './chipgroup.js';
@@ -150,19 +149,28 @@ function buildShell() {
       </div>
 
       <div class="wk-sections-grid">
-        <section class="wk-sec wk-timeline-sec" id="wkTimelineSec">
-          <h3>تایم‌لاین روز</h3>
+        <section class="wk-sec wk-timeline-sec" id="wkTimelineSec" hidden>
+          <div class="wk-sec-head">
+            <h3>تایم‌لاین روز</h3>
+            <span class="wk-sec-count" id="wkTimelineCount" hidden></span>
+          </div>
           <ul class="wk-timeline wk-list" id="wkTimeline"></ul>
         </section>
 
         <section class="wk-sec wk-untimed-sec" id="wkUntimedSec">
-          <h3>کارهای بدون ساعت (شناور)</h3>
+          <div class="wk-sec-head">
+            <h3 id="wkUntimedTitle">برنامهٔ این روز</h3>
+            <span class="wk-sec-count" id="wkUntimedCount" hidden></span>
+          </div>
           <ul class="wk-list" id="wkList"></ul>
         </section>
       </div>
 
       <section class="wk-sec" id="wkDoneSec" hidden>
-        <h3>انجام‌شده در این روز</h3>
+        <div class="wk-sec-head">
+          <h3>انجام‌شده در این روز</h3>
+          <span class="wk-sec-count" id="wkDoneCount" hidden></span>
+        </div>
         <ul class="wk-list" id="wkDoneList"></ul>
       </section>
 
@@ -231,7 +239,11 @@ function buildShell() {
     else if (e.target.closest('.wk-del')) collapse(row, task.id);
     else if (e.target.closest('.wk-edit')) {
       const editBtn = e.target.closest('.wk-edit');
-      openTaskEditor(task, c => applyEdits(task, c), editBtn);
+      /* The editor sheet loads on the first edit in the day panel, not with
+         the calendar: reading a month never needs it. */
+      import('./taskedit.js')
+        .then(mod => mod.openTaskEditor(task, c => applyEdits(task, c), editBtn))
+        .catch(err => console.error('[دفتَرچه] خطا در بارگذاری ویرایش کار:', err));
     }
   });
 
@@ -391,7 +403,12 @@ function renderDayHead() {
   const greg = $('#wkGreg');
   if (greg) {
     const g = jalaliToGregorian(j.jy, j.jm, j.jd);
-    greg.textContent = `${faNum(g.gd)} ${GREGORIAN_MONTHS[g.gm - 1]} ${faDigits(g.gy)}`;
+    const gLabel = `${faNum(g.gd)} ${GREGORIAN_MONTHS[g.gm - 1]} ${faDigits(g.gy)}`;
+    let hLabel = '';
+    try {
+      hLabel = new Intl.DateTimeFormat('fa-IR-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(dateFromKey(key));
+    } catch { /* ignore */ }
+    greg.textContent = hLabel ? `${gLabel} · ${hLabel}` : gLabel;
   }
 
   const occ = $('#wkOccList');
@@ -448,12 +465,17 @@ function rowEl(task, slot) {
   li.dataset.p = task.p || 'mid';
   const span = timeRangeLabel(task) || formatClock(task.timeFrom);
   const spanChip = span ? `<span class="wk-span-chip">${span}</span>` : '';
+  const catObj = task.cat && task.cat !== 'misc' ? CATS.find(c => c.key === task.cat) : null;
+  const catChip = catObj ? `<span class="wk-cat" style="--cc:${catObj.color}">${esc(catObj.label)}</span>` : '';
+  const durLabel = task.durationMin > 0 ? formatDuration(task.durationMin) : '';
+  const durChip = durLabel ? `<span class="wk-dur">${esc(durLabel)}</span>` : '';
+  const meta = (catChip || durChip) ? `<span class="wk-meta">${catChip}${durChip}</span>` : '';
   li.innerHTML = `
     <span class="wk-grip" aria-hidden="true" title="بکشش روی روز دیگه — یا با کلیدهای چپ و راست ببرش">${ICONS.grip}</span>
     <button class="wk-check" type="button" aria-label="تغییر وضعیت تکمیل">${ICONS.check}</button>
     <span class="wk-dot" aria-hidden="true"></span>
     ${slot && span ? `<span class="wk-slot-badge">${LIB_ICONS.clock} ${span}</span>` : ''}
-    <span class="wk-title"></span>
+    <span class="wk-main"><span class="wk-title"></span>${meta}</span>
     ${slot ? '' : spanChip}
     <button class="wk-edit" type="button" aria-label="ویرایش">${ICONS.edit}</button>
     <button class="wk-del" type="button" aria-label="حذف">${ICONS.trash}</button>`;
@@ -527,30 +549,37 @@ function renderLists() {
 
   const timelineSec = $('#wkTimelineSec');
   const timelineEl = $('#wkTimeline');
+  const timelineCount = $('#wkTimelineCount');
   const untimedSec = $('#wkUntimedSec');
+  const untimedTitle = $('#wkUntimedTitle');
+  const untimedCount = $('#wkUntimedCount');
   const list = $('#wkList');
 
   if (timelineEl) {
     if (timed.length) {
       if (timelineSec) timelineSec.hidden = false;
-      /* Rows, not markup: the timeline used to paint bare divs with no tick and
-         no bin, so a timed task could be read but not touched. */
+      if (timelineCount) { timelineCount.hidden = false; timelineCount.textContent = faNum(timed.length); }
       timelineEl.replaceChildren(...timed.map(t => rowEl(t, true)));
     } else {
-      if (timelineSec) timelineSec.hidden = !untimedTasks.length;
-      timelineEl.innerHTML = `<div class="wk-timeline-empty">هیچ کار زمان‌بندی‌شده‌ای ثبت نشده؛ کارها شناور هستند.</div>`;
+      if (timelineSec) timelineSec.hidden = true;
+      if (timelineCount) { timelineCount.hidden = true; timelineCount.textContent = ''; }
+      timelineEl.replaceChildren();
     }
   }
 
   if (list) {
+    if (untimedTitle) untimedTitle.textContent = timed.length ? 'کارهای بدون ساعت' : 'برنامهٔ این روز';
     if (untimedTasks.length) {
       if (untimedSec) untimedSec.hidden = false;
-      list.replaceChildren(...untimedTasks.map(rowEl));
+      if (untimedCount) { untimedCount.hidden = false; untimedCount.textContent = faNum(untimedTasks.length); }
+      list.replaceChildren(...untimedTasks.map(t => rowEl(t, false)));
     } else if (!timed.length) {
       if (untimedSec) untimedSec.hidden = false;
+      if (untimedCount) { untimedCount.hidden = true; untimedCount.textContent = ''; }
       list.replaceChildren(emptyNote(key));
     } else {
       if (untimedSec) untimedSec.hidden = true;
+      if (untimedCount) { untimedCount.hidden = true; untimedCount.textContent = ''; }
       list.replaceChildren();
     }
   }
@@ -561,9 +590,14 @@ function renderLists() {
     t.done && t.doneAt && dayKey(new Date(t.doneAt)) === key && t.dueDate !== key);
   const sec = $('#wkDoneSec');
   const doneList = $('#wkDoneList');
+  const doneCount = $('#wkDoneCount');
   if (sec && doneList) {
     sec.hidden = !doneHere.length;
-    doneList.replaceChildren(...doneHere.map(rowEl));
+    if (doneCount) {
+      doneCount.hidden = !doneHere.length;
+      doneCount.textContent = doneHere.length ? faNum(doneHere.length) : '';
+    }
+    doneList.replaceChildren(...doneHere.map(t => rowEl(t, false)));
   }
 
   renderActivity(key);
@@ -679,7 +713,7 @@ function ghostFor(row) {
   title.className = 'wk-ghost-t';
   title.textContent = row.querySelector('.wk-title').textContent;
   el.append(title);
-  const span = row.querySelector('.wk-span-chip');
+  const span = row.querySelector('.wk-span-chip, .wk-slot-badge');
   if (span) {
     const chip = document.createElement('span');
     chip.className = 'wk-span-chip';

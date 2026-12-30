@@ -119,6 +119,14 @@ test('android project configuration and manifest are hardened for release', () =
   const templatePath = path.join(ROOT, 'android/keystore.properties.template');
   assert.ok(fs.existsSync(templatePath), 'android/keystore.properties.template missing');
 
+  /* The notification small icon named in capacitor.config.json must exist as a
+     drawable, or Android drops reminders and focus-end alerts. */
+  const capCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'capacitor.config.json'), 'utf8'));
+  const smallIcon = capCfg.plugins?.LocalNotifications?.smallIcon;
+  assert.ok(smallIcon, 'LocalNotifications.smallIcon missing in capacitor.config.json');
+  assert.ok(fs.existsSync(path.join(ROOT, `android/app/src/main/res/drawable/${smallIcon}.xml`)),
+    `notification small icon drawable ${smallIcon}.xml missing`);
+
   const mainActivityPath = path.join(ROOT, 'android/app/src/main/java/com/Amirreza/daftarche/MainActivity.java');
   assert.ok(fs.existsSync(mainActivityPath), 'MainActivity.java missing');
   const mainActivity = fs.readFileSync(mainActivityPath, 'utf8');

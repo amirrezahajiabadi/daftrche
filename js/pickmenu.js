@@ -140,7 +140,7 @@ export function mountSelectMenu(select, { icon = '', label = '', text = null } =
       case 'Home': e.preventDefault(); mark(0); break;
       case 'End': e.preventDefault(); mark(all - 1); break;
       case 'Escape': e.preventDefault(); close(); break;
-      case 'Tab': close(false); break;
+      case 'Tab': close(); break;
       default: return;
     }
     e.stopPropagation();

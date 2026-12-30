@@ -16,18 +16,20 @@ import { state, normalizeTask } from './state.js';
 import { markThemePicker, isAutoTheme, setAutoTheme, unlockedThemesCount, totalThemesCount } from './theme.js';
 import { APP_VERSION, openReleaseNotes } from './changelog.js';
 import { startTour } from './tour.js';
-import { clearLibraryData, exportBookPack, importBookPack, reloadBooks } from './library.js';
-import { clearUserAudioData } from './audio.js';
+import { clearLibraryData, listBookFiles, restoreBookFiles, reloadBooks } from './library.js';
+import { clearUserAudioData, listUserTracks, restoreUserTracks } from './audio.js';
 import { clearJournalMediaData } from './journal-media.js';
 import { renderBirthdayRow } from './birthday.js';
 import { openShortcuts } from './shortcuts.js';
 import { TEXT_SIZES, loadTextSize, saveTextSize } from './textsize.js';
+import { FONTS, loadFont, saveFont } from './font.js';
 import { markBackupDone } from './backup-nudge.js';
-import { collectBackup, parseBackup, applyBackup, mergeBackup, backupFileName, BACKUP_MAX_CHARS } from './backup.js';
+import { parseBackup, applyBackup, mergeBackup, BACKUP_MAX_CHARS } from './backup.js';
+import { packFullBackup, unpackFullBackup, fullBackupFileName } from './fullbackup.js';
 import { confirmDialog, showNotice } from './dialog.js';
 import { clearAll, flushPending, resetPending, loadTasks, loadName, loadHistory, loadMoods, loadPomo, loadJournal, loadStudy } from './store.js';
 import { systemReducedMotion, userReducedMotion, setUserReducedMotion } from './motion.js';
-import { isNative, saveAndShareBlob } from './native.js';
+import { isNative, isDesktop, saveAndShareBlob } from './native.js';
 import { notify } from './bus.js';
 import { invalidateAllBuckets } from './daycache.js';
 import { renderList } from './tasks.js';
@@ -36,10 +38,6 @@ import { renderProfile } from './profile.js';
 import { renderAchievements } from './achievementsview.js';
 import { renderPlanner } from './planner.js';
 import { formatDiagnosticsReport, clearDiagnostics, getDiagnostics } from './diagnostics.js';
-import { getAuthState, requestOtp, verifyOtp, logout, getLastSyncAt } from './auth-client.js';
-import { syncNow } from './sync-client.js';
-import { getPendingCount } from './outbox.js';
-
 let activeSettingsTab = 'general';
 let updateStatus = 'idle';
 let cachedRemoteRelease = null;
@@ -107,17 +105,31 @@ export function renderUpdateSection() {
       badge.className = 'update-status-badge ok';
     }
     if (statusEl) {
-      statusEl.textContent = 'نسخهٔ نصب‌شده به‌روز است. دریافت نسخه‌های تازه از طریق مایکت و بازار انجام می‌شود.';
+      statusEl.textContent = 'دریافت به‌روزرسانی‌های نسخهٔ اندروید از طریق کافه‌بازار و مایکت انجام می‌شه.';
     }
     if (btn) {
-      btn.disabled = false;
-      btn.textContent = 'بررسی آپدیت';
+      btn.hidden = true;
     }
-    if (actionLabel) actionLabel.textContent = 'وضعیت نسخه';
+    if (actionLabel) actionLabel.textContent = 'به‌روزرسانی از مارکت';
     if (tabBadge) tabBadge.hidden = true;
     if (progressWrap) progressWrap.hidden = true;
     return;
   }
+  if (isDesktop()) {
+    if (badge) {
+      badge.textContent = 'به‌روز';
+      badge.className = 'update-status-badge ok';
+    }
+    if (statusEl) {
+      statusEl.textContent = 'نسخهٔ ویندوز از نصب‌کنندهٔ رسمی به‌روزرسانی می‌شه.';
+    }
+    if (btn) btn.hidden = true;
+    if (actionLabel) actionLabel.textContent = 'نصب‌کنندهٔ ویندوز';
+    if (tabBadge) tabBadge.hidden = true;
+    if (progressWrap) progressWrap.hidden = true;
+    return;
+  }
+  if (btn) btn.hidden = false;
 
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistration().then(reg => {
@@ -162,8 +174,8 @@ export function markUpdateAvailable({ remoteRelease } = {}) {
   const rel = remoteRelease || cachedRemoteRelease;
   if (statusEl) {
     statusEl.textContent = rel
-      ? `نسخهٔ جدید (${faNum(rel)}) در دسترس است! برای دریافت روی دکمهٔ بالا بزنید.`
-      : 'نسخهٔ جدید دفترچه آماده است! برای اعمال به‌روزرسانی روی دکمهٔ بالا بزنید.';
+      ? `نسخهٔ جدید (${faNum(rel)}) آماده است! برای دریافت روی دکمهٔ بالا بزن.`
+      : 'نسخهٔ جدید دفترچه آماده است! برای اعمال به‌روزرسانی روی دکمهٔ بالا بزن.';
   }
 }
 
@@ -183,7 +195,7 @@ export function markAppUpToDate() {
     badge.className = 'update-status-badge ok';
   }
   if (actionLabel) {
-    actionLabel.textContent = 'بررسی نسخه جدید';
+    actionLabel.textContent = 'بررسی نسخهٔ جدید';
   }
   if (btn) {
     btn.disabled = false;
@@ -193,8 +205,8 @@ export function markAppUpToDate() {
   const ver = APP_VERSION || (typeof self !== 'undefined' ? self.DAFTARCHE_RELEASE : '') || '';
   if (statusEl) {
     statusEl.textContent = ver
-      ? `دفتَرچه به‌روز است — شما از آخرین نسخه (${faNum(ver)}) استفاده می‌کنید ✨`
-      : 'دفتَرچه به‌روز است — شما از آخرین نسخه استفاده می‌کنید ✨';
+      ? `دفتَرچه به‌روزه — از آخرین نسخه (${faNum(ver)}) استفاده می‌کنی.`
+      : 'دفتَرچه به‌روزه — از آخرین نسخه استفاده می‌کنی.';
   }
 }
 
@@ -212,8 +224,22 @@ export async function checkAppUpdate({ userInitiated = false } = {}) {
       badge.className = 'update-status-badge ok';
     }
     if (statusEl) {
-      statusEl.textContent = 'برنامهٔ شما به‌روز است. دریافت به‌روزرسانی‌های نسخهٔ اندروید از طریق بازار و مایکت انجام می‌شود.';
+      statusEl.textContent = 'دریافت به‌روزرسانی‌های نسخهٔ اندروید از طریق کافه‌بازار و مایکت انجام می‌شه.';
     }
+    if (btn) btn.hidden = true;
+    updateStatus = 'latest';
+    return;
+  }
+
+  if (isDesktop()) {
+    if (badge) {
+      badge.textContent = 'به‌روز';
+      badge.className = 'update-status-badge ok';
+    }
+    if (statusEl) {
+      statusEl.textContent = 'نسخهٔ ویندوز از نصب‌کنندهٔ رسمی به‌روزرسانی می‌شه.';
+    }
+    if (btn) btn.hidden = true;
     updateStatus = 'latest';
     return;
   }
@@ -224,7 +250,7 @@ export async function checkAppUpdate({ userInitiated = false } = {}) {
       badge.className = 'update-status-badge offline';
     }
     if (statusEl) {
-      statusEl.textContent = 'اتصال اینترنت برقرار نیست. برای بررسی نسخه جدید به اینترنت نیاز است.';
+      statusEl.textContent = 'اتصال اینترنت برقرار نیست؛ برای بررسی نسخهٔ جدید به اینترنت نیاز داری.';
     }
     if (btn) {
       btn.disabled = false;
@@ -353,6 +379,21 @@ export async function checkAppUpdate({ userInitiated = false } = {}) {
       if (worker.state === 'installed' || reg.waiting) {
         worker.removeEventListener('statechange', onState);
         markUpdateAvailable({ remoteRelease });
+      } else if (worker.state === 'redundant') {
+        worker.removeEventListener('statechange', onState);
+        updateStatus = 'error';
+        if (progressWrap) progressWrap.hidden = true;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'بررسی دوباره';
+        }
+        if (badge) {
+          badge.textContent = 'خطا در دریافت';
+          badge.className = 'update-status-badge error';
+        }
+        if (statusEl) {
+          statusEl.textContent = 'دریافت فایل‌های نسخهٔ جدید کامل نشد؛ لطفاً دوباره امتحان کنید.';
+        }
       }
     });
     return;
@@ -450,66 +491,23 @@ export function renderSettings() {
      so the cell must not say the word twice. Persian digits, "3.3.0" → "۳.۳.۰". */
   const pv = $('#profVersion');
   if (pv && APP_VERSION) pv.textContent = faNum(APP_VERSION);
+  const pb = $('#profBuild');
+  const buildId = typeof self !== 'undefined' ? self.DAFTARCHE_BUILD : '';
+  if (pb) {
+    if (buildId) {
+      pb.hidden = false;
+      pb.textContent = `بیلد ${faNum(buildId.replace(/^v/i, ''))}`;
+    } else {
+      pb.hidden = true;
+    }
+  }
 
   renderPersistRow();
   renderThemeAutoRow();
   renderMotionRow();
   renderSettingsThemeCount();
   renderUpdateSection();
-  renderCloudSyncSection();
   switchSettingsTab(activeSettingsTab);
-}
-
-function maskIdentifier(identifier) {
-  if (typeof identifier !== 'string' || !identifier) return '—';
-  if (identifier.includes('@')) {
-    const [local, domain] = identifier.split('@');
-    if (local.length <= 2) return `${local[0] || ''}•••@${domain}`;
-    return `${local.slice(0, 2)}•••@${domain}`;
-  }
-  if (identifier.length >= 9) {
-    return `${identifier.slice(0, 6)}•••${identifier.slice(-4)}`;
-  }
-  return identifier;
-}
-
-export function renderCloudSyncSection() {
-  const badge = $('#syncAccountBadge');
-  const guestView = $('#syncGuestView');
-  const userView = $('#syncUserView');
-  const userIdEl = $('#syncUserIdentifier');
-  const statusMeta = $('#syncStatusMeta');
-  if (!badge && !guestView && !userView) return;
-
-  const { isLoggedIn, user } = getAuthState();
-  if (isLoggedIn && user) {
-    if (badge) {
-      badge.textContent = 'متصل';
-      badge.className = 'update-status-badge ok';
-    }
-    if (guestView) guestView.hidden = true;
-    if (userView) userView.hidden = false;
-    if (userIdEl) userIdEl.textContent = maskIdentifier(user.identifier);
-    if (statusMeta) {
-      const pending = getPendingCount();
-      const lastAt = getLastSyncAt();
-      const lastLabel = lastAt
-        ? new Date(lastAt).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })
-        : 'هنوز انجام نشده';
-      statusMeta.textContent = pending > 0
-        ? `${faNum(pending)} تغییر در صف • آخرین همگام‌سازی: ${lastLabel}`
-        : `به‌روز • آخرین همگام‌سازی: ${lastLabel}`;
-    }
-  } else {
-    if (badge) {
-      badge.textContent = 'حالت مهمان';
-      badge.className = 'update-status-badge';
-    }
-    if (guestView) guestView.hidden = false;
-    if (userView) userView.hidden = true;
-    if (userIdEl) userIdEl.textContent = '—';
-    if (statusMeta) statusMeta.textContent = '—';
-  }
 }
 
 function renderThemeAutoRow() {
@@ -544,17 +542,17 @@ function renderPersistRow() {
   if (!persistText) return;
   if (isNative()) {
     persistText.textContent = 'فعال (حافظهٔ دستگاه)';
-    if (persistHint) persistHint.textContent = 'اطلاعات در حافظهٔ داخلی برنامه نگهداری می‌شوند. پاک‌کردن داده‌ها از تنظیمات گوشی اطلاعات را حذف می‌کند؛ پشتیبان‌گیری منظم توصیه می‌شود.';
+    if (persistHint) persistHint.textContent = 'اطلاعات توی حافظهٔ داخلی برنامه نگه داشته می‌شن. پاک‌کردن داده‌ها از تنظیمات گوشی اطلاعات رو حذف می‌کنه؛ پشتیبان‌گیری منظم یادت نره.';
     return;
   }
   if (typeof navigator !== 'undefined' && navigator.storage?.persisted) {
     navigator.storage.persisted().then(persisted => {
       if (persisted) {
         persistText.textContent = 'فعال';
-        if (persistHint) persistHint.textContent = 'اطلاعات در حافظهٔ پایدار مرورگر نگهداری می‌شوند و خودکار پاک نخواهند شد.';
+        if (persistHint) persistHint.textContent = 'اطلاعات توی حافظهٔ پایدار مرورگر نگه داشته می‌شن و خودکار پاک نمی‌شن.';
       } else {
         persistText.textContent = 'غیرفعال';
-        if (persistHint) persistHint.textContent = 'حافظهٔ پایدار فعال نیست؛ ممکن است مرورگر در کمبود حافظه داده‌ها را پاک کند. پشتیبان‌گیری منظم توصیه می‌شود.';
+        if (persistHint) persistHint.textContent = 'حافظهٔ پایدار فعلاً فعال نیست؛ ممکنه مرورگر تو کمبود حافظه داده‌ها رو پاک کنه. پشتیبان‌گیری منظم خیلی مهمه.';
       }
     }).catch(() => {
       persistText.textContent = 'غیرفعال';
@@ -574,6 +572,12 @@ export function initSettings() {
   $('#profTour')?.addEventListener('click', () => startTour());
 
   $('#openShortcutsBtn')?.addEventListener('click', () => openShortcuts());
+
+  $('#profPomoGoBtn')?.addEventListener('click', () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('navigate', { detail: 'focus' }));
+    }
+  });
 
   $('#checkUpdateBtn')?.addEventListener('click', () => {
     if (updateStatus === 'available') {
@@ -638,6 +642,24 @@ export function initSettings() {
     paint();
   }
 
+  /* Font: Estedad by default, Sheed as the second face. Same segmented
+     control as the text-size row; switching applies at once. */
+  const fontSeg = $('#fontSeg');
+  if (fontSeg) {
+    const paint = () => {
+      const cur = loadFont();
+      fontSeg.replaceChildren(...FONTS.map(f => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'seg-btn' + (f.id === cur ? ' sel' : '');
+        b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(f.id === cur));
+        b.textContent = f.label;
+        b.addEventListener('click', () => { saveFont(f.id); paint(); });
+        return b;
+      }));
+    };
+    paint();
+  }
+
   /* ── Settings tabs (general vs themes) ── */
   const tabsList = document.querySelector('.settings-tabs');
   if (tabsList) {
@@ -671,22 +693,31 @@ export function initSettings() {
   switchSettingsTab(activeSettingsTab);
 
   /* ── Backup ──
-     Export writes every daftarche-* key to one JSON file; import validates a
-     file completely before touching anything, then asks how it should land —
-     merge into what is here, or replace it. The page reloads after either, so
-     every module boots from the data as it now stands. */
+     Export writes one zip: the JSON of every daftarche-* key plus the book
+     PDFs and uploaded music (js/fullbackup.js). Import accepts that zip or an
+     older JSON, validates it completely before touching anything, then asks
+     how it should land — merge into what is here, or replace it. The page
+     reloads after either, so every module boots from the data as it now
+     stands. */
   const status = $('#backupStatus');
   const say = msg => { if (status) status.textContent = msg; };
 
+  /* One file carries everything now: backup.json inside a plain zip, with the
+     book PDFs and the reader's own music beside it (js/fullbackup.js). */
   $('#backupExport')?.addEventListener('click', async () => {
     try {
       flushPending();
-      const backup = collectBackup(localStorage, { release: APP_VERSION });
-      const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
-      const res = await saveAndShareBlob(blob, backupFileName(), { title: 'پشتیبان دَفتَرچه' });
+      const files = await listBookFiles();
+      const tracks = await listUserTracks();
+      const packed = await packFullBackup({ storage: localStorage, release: APP_VERSION, files, tracks });
+      const res = await saveAndShareBlob(packed.blob, fullBackupFileName(), { title: 'پشتیبان کامل دَفتَرچه' });
       if (res.ok) {
         markBackupDone();
-        say('پشتیبان ساخته شد؛ فایل رو یه جای امن نگه دار.');
+        const bits = [];
+        if (packed.pdfs) bits.push(`${faNum(packed.pdfs)} فایل کتاب`);
+        if (packed.music) bits.push(`${faNum(packed.music)} آهنگ`);
+        const inside = bits.length ? ` (${bits.join(' و ')} هم داخلشه)` : '';
+        say(`پشتیبان کامل ساخته شد${inside}؛ فایل رو یه جای امن نگه دار.`);
       } else {
         say('ساختن پشتیبان نشد. دوباره امتحان کن.');
       }
@@ -695,59 +726,33 @@ export function initSettings() {
     }
   });
 
-  /* PDFs, separately: the JSON above leaves them out because they can be large. */
-  const pdfStatus = $('#pdfPackStatus');
-  const sayPdf = msg => { if (pdfStatus) pdfStatus.textContent = msg; };
-  $('#pdfPackExport')?.addEventListener('click', async () => {
-    sayPdf('در حال جمع‌کردن فایل‌ها…');
-    try {
-      const { blob, count, missing } = await exportBookPack();
-      if (!blob) { sayPdf('فایل PDFای روی این دستگاه نیست که ذخیره بشه.'); return; }
-      const res = await saveAndShareBlob(blob, backupFileName().replace(/\.json$/, '') + '-pdf.zip', { title: 'پک PDF کتاب‌های دَفتَرچه' });
-      if (res.ok) {
-        sayPdf(`${faNum(count)} فایل ذخیره شد${missing ? ` (${faNum(missing)} کتاب فایلی نداشت)` : ''}. این زیپ رو هم کنار پشتیبان نگه دار.`);
-      } else {
-        sayPdf('ساختن پک PDF نشد. شاید حافظه کم باشه.');
-      }
-    } catch { sayPdf('ساختن پک PDF نشد. شاید حافظه کم باشه.'); }
-  });
-  const pdfInput = $('#pdfPackFile');
-  $('#pdfPackImport')?.addEventListener('click', () => pdfInput?.click());
-  pdfInput?.addEventListener('change', async () => {
-    const file = pdfInput.files && pdfInput.files[0];
-    pdfInput.value = '';
-    if (!file) return;
-    sayPdf('در حال برگرداندن…');
-    try {
-      const r = await importBookPack(file);
-      const bits = [`${faNum(r.restored)} فایل برگشت`];
-      if (r.had) bits.push(`${faNum(r.had)} تا از قبل بود`);
-      if (r.unknown) bits.push(`${faNum(r.unknown)} تا به کتابی توی لیست نمی‌خورد (اول پشتیبان JSON رو برگردون)`);
-      if (r.bad) bits.push(`${faNum(r.bad)} تا PDF معتبر نبود`);
-      sayPdf(bits.join('، ') + '.');
-      if (r.restored) window.dispatchEvent(new Event('daftarche:books-changed'));
-    } catch { sayPdf('این فایل پک PDF دفترچه نیست.'); }
-  });
-
   const fileInput = $('#backupFile');
   $('#backupImport')?.addEventListener('click', () => fileInput?.click());
   fileInput?.addEventListener('change', async () => {
     const file = fileInput.files && fileInput.files[0];
     fileInput.value = '';   // so choosing the same file twice still fires
     if (!file) return;
-    if (file.size > BACKUP_MAX_CHARS) { say('این فایل خیلی بزرگه و پشتیبان دفترچه نیست.'); return; }
 
-    let text;
-    try { text = await file.text(); } catch { say('فایل خوانده نشد.'); return; }
-
-    /* Only a file that passed every check reaches the question — an invalid
-       one is reported and nothing is asked. */
-    const parsed = parseBackup(text);
-    if (!parsed.ok) { say(parsed.reason); return; }
+    /* A full zip carries the backup JSON plus the PDFs and music; a plain JSON
+       from an older build still restores on its own. */
+    let backup = null, bundle = null;
+    if (/\.zip$/i.test(file.name || '') || file.type === 'application/zip') {
+      const unpacked = await unpackFullBackup(file);
+      if (!unpacked.ok) { say(unpacked.reason); return; }
+      backup = unpacked.backup;
+      bundle = unpacked;
+    } else {
+      if (file.size > BACKUP_MAX_CHARS) { say('این فایل خیلی بزرگه و پشتیبان دفترچه نیست.'); return; }
+      let text;
+      try { text = await file.text(); } catch { say('فایل خوانده نشد.'); return; }
+      const parsed = parseBackup(text);
+      if (!parsed.ok) { say(parsed.reason); return; }
+      backup = parsed.backup;
+    }
 
     /* The decision dialog. Cancelling it — the Escape key, the backdrop, the
        «انصراف» button — answers null and touches nothing. */
-    const when = parsed.backup.exportedAt ? new Date(parsed.backup.exportedAt) : null;
+    const when = backup.exportedAt ? new Date(backup.exportedAt) : null;
     const whenEl = $('#backupWhen');
     if (whenEl) whenEl.textContent = when && !isNaN(when) ? when.toLocaleDateString('fa-IR') : 'اخیراً';
     const choice = await new Promise(resolve => {
@@ -778,11 +783,25 @@ export function initSettings() {
 
     let res;
     resetPending();
-    if (choice === 'merge') res = mergeBackup(localStorage, parsed.backup);
-    else res = applyBackup(localStorage, parsed.backup);
+    if (choice === 'merge') res = mergeBackup(localStorage, backup);
+    else res = applyBackup(localStorage, backup);
     if (!res.ok) { say(res.reason); return; }
     hydrateStateAfterRestore();
-    say(choice === 'merge' ? 'ادغام شد؛ دفترچه دوباره بالا می‌آد…' : 'بازگردانی شد؛ دفترچه دوباره بالا می‌آد…');
+
+    /* Files go back after the lists are hydrated, so a PDF finds its book and a
+       track never replaces one that is already here. */
+    let filesNote = '';
+    if (bundle) {
+      try {
+        const books = await restoreBookFiles(bundle.pdfs);
+        const tracks = await restoreUserTracks(bundle.music);
+        const bits = [];
+        if (books) bits.push(`${faNum(books)} فایل کتاب`);
+        if (tracks) bits.push(`${faNum(tracks)} آهنگ`);
+        if (bits.length) filesNote = ` ${bits.join(' و ')} هم برگشت.`;
+      } catch { /* the files are a bonus; the data restore already succeeded */ }
+    }
+    say((choice === 'merge' ? 'ادغام شد؛ دفترچه دوباره بالا می‌آد…' : 'بازگردانی شد؛ دفترچه دوباره بالا می‌آد…') + filesNote);
     setTimeout(() => location.reload(), 600);
   });
 
@@ -795,12 +814,13 @@ export function initSettings() {
     const logs = getDiagnostics();
     if (diagHint) {
       diagHint.textContent = logs.length
-        ? `${faNum(logs.length)} مورد خطا روی این دستگاه ثبت شده است (بدون اطلاعات شخصی یا ارسال به سرور).`
-        : 'هیچ خطایی ثبت نشده است. دفترچه بدون مشکل کار کرده است.';
+        ? `${faNum(logs.length)} خطا روی این دستگاه ثبت شده (بدون اطلاعات شخصی یا ارسال به سرور).`
+        : 'هیچ خطایی ثبت نشده؛ دفترچه بدون مشکل کار کرده.';
     }
   };
 
   if (copyDiagBtn) {
+    let copyTimer = 0;
     copyDiagBtn.addEventListener('click', async () => {
       try {
         const report = await formatDiagnosticsReport();
@@ -816,6 +836,9 @@ export function initSettings() {
           document.execCommand('copy');
           ta.remove();
         }
+        copyDiagBtn.textContent = 'کپی شد!';
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => { copyDiagBtn.textContent = 'کپی گزارش'; }, 2000);
         showNotice('گزارش عیب‌یابی در کلیپ‌بورد کپی شد.', { actionLabel: 'باشه' });
       } catch {
         showNotice('کپی گزارش انجام نشد.', { actionLabel: 'باشه' });
@@ -832,105 +855,6 @@ export function initSettings() {
   }
 
   updateDiagUI();
-
-  /* ── Guest-First Cloud Sync & OTP Account ── */
-  const idInput = $('#syncIdentifierInput');
-  const otpStep = $('#syncOtpStep');
-  const otpInput = $('#syncOtpInput');
-  const reqOtpBtn = $('#syncRequestOtpBtn');
-  const verifyOtpBtn = $('#syncVerifyOtpBtn');
-  const syncNowBtn = $('#syncNowBtn');
-  const logoutBtn = $('#syncLogoutBtn');
-  const syncFeedback = $('#syncFeedback');
-  const saySync = msg => { if (syncFeedback) syncFeedback.textContent = msg; };
-
-  let lastRequestedId = '';
-
-  reqOtpBtn?.addEventListener('click', async () => {
-    const rawId = idInput?.value?.trim() || '';
-    if (!rawId) {
-      saySync('لطفاً ایمیل یا شماره موبایل معتبر وارد کن.');
-      idInput?.focus();
-      return;
-    }
-    reqOtpBtn.disabled = true;
-    saySync('در حال ارسال کد تأیید…');
-    const res = await requestOtp(rawId);
-    reqOtpBtn.disabled = false;
-    if (!res.ok) {
-      saySync(res.error || 'ارسال کد ناموفق بود.');
-      return;
-    }
-    lastRequestedId = res.identifier || rawId;
-    if (otpStep) otpStep.hidden = false;
-    saySync('کد ۶ رقمی ارسال شد؛ کد را وارد کن.');
-    otpInput?.focus();
-  });
-
-  verifyOtpBtn?.addEventListener('click', async () => {
-    const rawId = lastRequestedId || idInput?.value?.trim() || '';
-    const code = otpInput?.value?.trim() || '';
-    if (!rawId || !code) {
-      saySync('شناسه و کد ۶ رقمی هر دو لازم هستند.');
-      return;
-    }
-    verifyOtpBtn.disabled = true;
-    saySync('در حال بررسی کد…');
-    const res = await verifyOtp(rawId, code, isNative() ? 'android' : 'web');
-    verifyOtpBtn.disabled = false;
-    if (!res.ok) {
-      saySync(res.error || 'کد تأیید نادرست است.');
-      return;
-    }
-    if (otpInput) otpInput.value = '';
-    if (otpStep) otpStep.hidden = true;
-    renderCloudSyncSection();
-    saySync('ورود انجام شد! در حال همگام‌سازی…');
-    const syncRes = await syncNow();
-    renderCloudSyncSection();
-    if (syncRes.ok && !syncRes.skipped) {
-      saySync('همگام‌سازی انجام شد.');
-      renderList();
-      renderToday();
-    } else if (syncRes.unauthorized) {
-      saySync('نشست منقضی شد؛ داده‌های محلی دست‌نخورده ماندند.');
-    } else {
-      saySync('حساب متصل شد؛ همگام‌سازی در اولین اتصال برقرار می‌شود.');
-    }
-  });
-
-  syncNowBtn?.addEventListener('click', async () => {
-    syncNowBtn.disabled = true;
-    saySync('در حال همگام‌سازی…');
-    const res = await syncNow();
-    syncNowBtn.disabled = false;
-    renderCloudSyncSection();
-    if (res.ok && !res.skipped) {
-      saySync(`همگام‌سازی انجام شد (${faNum(res.pushed || 0)} ارسال، ${faNum(res.pulled || 0)} دریافت).`);
-      renderList();
-      renderToday();
-    } else if (res.unauthorized) {
-      saySync('نشست کاربری منقضی شد؛ داده‌های محلی بدون تغییر باقی ماندند.');
-    } else if (res.reason === 'offline') {
-      saySync('آفلاین هستی؛ تغییرات در صف می‌مانند تا آنلاین شوی.');
-    } else if (!res.ok) {
-      saySync(res.error || 'همگام‌سازی با خطا مواجه شد.');
-    } else {
-      saySync('همه‌چیز به‌روز است.');
-    }
-  });
-
-  logoutBtn?.addEventListener('click', async () => {
-    logoutBtn.disabled = true;
-    await logout();
-    logoutBtn.disabled = false;
-    renderCloudSyncSection();
-    saySync('از حساب خارج شدی؛ داده‌های محلی روی دستگاه باقی ماندند.');
-  });
-
-  window.addEventListener('daftarche:auth-changed', renderCloudSyncSection);
-  window.addEventListener('daftarche:sync-updated', renderCloudSyncSection);
-  renderCloudSyncSection();
 
   /* ── The wipe ──
      localStorage holds tasks, settings and the book metadata; the PDF files and

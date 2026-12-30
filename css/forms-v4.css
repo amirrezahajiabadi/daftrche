@@ -1,0 +1,340 @@
+/* ═══ Forms v4: one field, shell and touch-feedback pattern ═══
+   Loaded after the page styles so every form shares the same field shape,
+   focus ring, error state, disabled look and press feedback. Colors come only
+   from the theme tokens; spacing uses logical properties. */
+
+:root{
+  --form-radius:16px;
+  --form-radius-sm:12px;
+  --form-control-min:44px;
+  --form-press-scale:.97;
+}
+
+/* ── Fields: task add, today add, study forms, journal, settings pickers ── */
+.add-form .add-row input,
+.field-control,
+.te-input,
+.te-select,
+.scd-quick-form input,
+.scd-quick-form select,
+.scf-card input,
+.scf-card select,
+.study-sem-form input,
+.study-sem-input,
+.journal-title-input,
+.journal-textarea,
+.wd-textarea,
+.bd-date,
+.ob-card input,
+.name-card input{
+  font-family:var(--font-ui);
+  font-size:14.5px;
+  line-height:1.7;
+  color:var(--color-text-primary);
+  background:var(--color-surface-elevated);
+  border:1.5px solid var(--color-border);
+  border-radius:var(--form-radius-sm);
+  min-block-size:var(--form-control-min);
+  padding-block:10px;
+  padding-inline:14px;
+  transition:border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+  -webkit-tap-highlight-color:transparent;
+}
+.journal-textarea,
+.wd-textarea{
+  border-radius:var(--form-radius);
+  padding-block:14px;
+  padding-inline:16px;
+  line-height:1.9;
+}
+
+.add-form .add-row input::placeholder,
+.field-control::placeholder,
+.te-input::placeholder,
+.scd-quick-form input::placeholder,
+.scf-card input::placeholder,
+.study-sem-form input::placeholder,
+.study-sem-input::placeholder,
+.journal-title-input::placeholder,
+.journal-textarea::placeholder,
+.wd-textarea::placeholder,
+.ob-card input::placeholder,
+.name-card input::placeholder{
+  color:var(--color-text-muted);
+  opacity:1;
+}
+
+.add-form .add-row input:hover,
+.field-control:hover,
+.te-input:hover,
+.te-select:hover,
+.scd-quick-form input:hover,
+.scd-quick-form select:hover,
+.scf-card input:hover,
+.scf-card select:hover,
+.study-sem-form input:hover,
+.study-sem-input:hover,
+.journal-title-input:hover,
+.journal-textarea:hover,
+.wd-textarea:hover,
+.bd-date:hover,
+.ob-card input:hover,
+.name-card input:hover{
+  border-color:var(--color-border-strong);
+}
+
+.add-form .add-row input:focus-visible,
+.field-control:focus-visible,
+.te-input:focus-visible,
+.te-select:focus-visible,
+.scd-quick-form input:focus-visible,
+.scd-quick-form select:focus-visible,
+.scf-card input:focus-visible,
+.scf-card select:focus-visible,
+.study-sem-form input:focus-visible,
+.study-sem-input:focus-visible,
+.journal-title-input:focus-visible,
+.journal-textarea:focus-visible,
+.wd-textarea:focus-visible,
+.bd-date:focus-visible,
+.ob-card input:focus-visible,
+.name-card input:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible{
+  outline:2px solid var(--color-accent);
+  outline-offset:2px;
+  border-color:var(--color-accent);
+}
+
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"],
+.te-input[aria-invalid="true"],
+.scf-card input[aria-invalid="true"]{
+  border-color:var(--color-danger);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--color-danger) 16%,transparent);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled,
+button:disabled{
+  opacity:.5;
+  cursor:not-allowed;
+}
+
+/* ── Error and success messages ── */
+.add-error,
+.te-error,
+.form-error,
+.settings-error{
+  font-family:var(--font-ui);
+  font-size:12.5px;
+  line-height:1.7;
+  font-weight:600;
+  color:var(--color-danger);
+  margin-block-start:6px;
+  padding-inline-start:2px;
+}
+.add-error[hidden],
+.te-error[hidden],
+.form-error[hidden],
+.settings-error[hidden]{
+  display:none;
+}
+.form-hint{
+  font-family:var(--font-ui);
+  font-size:12px;
+  line-height:1.7;
+  color:var(--color-text-muted);
+  margin-block-start:6px;
+}
+
+/* ── Quick-add shells share one outline and inner rhythm ── */
+.day-work .today-add,
+.add-form{
+  background:var(--color-surface);
+  border:1.5px solid var(--color-border);
+  border-radius:var(--form-radius);
+  transition:border-color .16s ease, box-shadow .16s ease;
+}
+.day-work .today-add:focus-within,
+.add-form:focus-within{
+  border-color:var(--color-accent);
+  box-shadow:0 0 0 3px var(--color-accent-soft);
+}
+.day-work .today-add input,
+.add-form .add-row input{
+  background:transparent;
+  border-color:transparent;
+  border-width:0;
+  box-shadow:none;
+  min-block-size:42px;
+  padding-inline:6px;
+}
+.day-work .today-add input:focus-visible,
+.add-form .add-row input:focus-visible{
+  outline:2px solid var(--color-accent);
+  outline-offset:2px;
+}
+
+/* ── Buttons: one press, focus and disabled language ── */
+.add-btn,
+.add-form .add-btn,
+.today-go,
+.settings-btn,
+.settings-panel .settings-btn,
+.go,
+.name-card .go,
+.ob-foot .go,
+.te-actions .go,
+.scf-card .go,
+.scd-quick-form button,
+.study-sem-form button,
+.study-add-btn,
+.frog-start,
+.journal-photo-add,
+.journal-prompt-toggle,
+.gs-quick-add{
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+  transition:transform .12s ease, background-color .16s ease, border-color .16s ease, color .16s ease, opacity .16s ease;
+}
+.add-btn:focus-visible,
+.today-go:focus-visible,
+.settings-panel .settings-btn:focus-visible,
+.go:focus-visible,
+.name-card .go:focus-visible,
+.ob-foot .go:focus-visible,
+.te-actions .go:focus-visible,
+.scf-card .go:focus-visible,
+.scd-quick-form button:focus-visible,
+.study-sem-form button:focus-visible,
+.study-add-btn:focus-visible,
+.frog-start:focus-visible,
+.journal-photo-add:focus-visible,
+.journal-prompt-toggle:focus-visible,
+.gs-quick-add:focus-visible,
+.add-btn:focus-visible,
+.dice:focus-visible,
+.te-chip:focus-visible,
+.dur-row button:focus-visible,
+.filter-pill button:focus-visible,
+.cats button:focus-visible{
+  outline:2px solid var(--color-accent);
+  outline-offset:2px;
+}
+.add-btn:active,
+.today-go:active,
+.settings-panel .settings-btn:active,
+.name-card .go:active,
+.ob-foot .go:active,
+.te-actions .go:active,
+.scf-card .go:active,
+.scd-quick-form button:active,
+.study-sem-form button:active,
+.study-add-btn:active,
+.frog-start:active,
+.journal-photo-add:active,
+.journal-prompt-toggle:active,
+.gs-quick-add:active,
+.te-chip:active,
+.dur-row button:active,
+.filter-pill button:active,
+.cats button:active{
+  transform:scale(var(--form-press-scale));
+}
+.add-btn:disabled,
+.today-go:disabled,
+.settings-panel .settings-btn:disabled,
+.go:disabled{
+  transform:none;
+  opacity:.5;
+}
+
+/* One-shot success pulse shared by add/save controls. */
+.form-ok{
+  background:var(--color-success) !important;
+  border-color:var(--color-success) !important;
+  color:var(--color-text-on-success) !important;
+}
+
+/* Touch sizes: comfortable thumb targets on coarse pointers. */
+@media (pointer:coarse){
+  .settings-panel .settings-btn,
+  .add-btn,
+  .today-go,
+  .study-add-btn,
+  .scd-quick-form button,
+  .study-sem-form button,
+  .te-chip,
+  .dur-row button{
+    min-block-size:var(--form-control-min);
+  }
+}
+
+/* Avoid iOS zoom on fields while keeping the compact desktop scale. */
+@media (max-width:649px){
+  .add-form .add-row input,
+  .field-control,
+  .te-input,
+  .te-select,
+  .scd-quick-form input,
+  .scd-quick-form select,
+  .scf-card input,
+  .scf-card select,
+  .study-sem-form input,
+  .study-sem-input,
+  .journal-title-input,
+  .journal-textarea,
+  .wd-textarea,
+  .bd-date,
+  .ob-card input,
+  .name-card input{
+    font-size:16px;
+  }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .add-btn:active,
+  .today-go:active,
+  .settings-panel .settings-btn:active,
+  .name-card .go:active,
+  .ob-foot .go:active,
+  .te-actions .go:active,
+  .scf-card .go:active,
+  .scd-quick-form button:active,
+  .study-sem-form button:active,
+  .study-add-btn:active,
+  .frog-start:active,
+  .journal-photo-add:active,
+  .journal-prompt-toggle:active,
+  .gs-quick-add:active,
+  .te-chip:active,
+  .dur-row button:active,
+  .filter-pill button:active,
+  .cats button:active{
+    transform:none;
+  }
+}
+html[data-motion="reduced"] .add-btn:active,
+html[data-motion="reduced"] .today-go:active,
+html[data-motion="reduced"] .settings-panel .settings-btn:active,
+html[data-motion="reduced"] .name-card .go:active,
+html[data-motion="reduced"] .ob-foot .go:active,
+html[data-motion="reduced"] .te-actions .go:active,
+html[data-motion="reduced"] .scf-card .go:active,
+html[data-motion="reduced"] .scd-quick-form button:active,
+html[data-motion="reduced"] .study-sem-form button:active,
+html[data-motion="reduced"] .study-add-btn:active,
+html[data-motion="reduced"] .frog-start:active,
+html[data-motion="reduced"] .journal-photo-add:active,
+html[data-motion="reduced"] .journal-prompt-toggle:active,
+html[data-motion="reduced"] .gs-quick-add:active,
+html[data-motion="reduced"] .te-chip:active,
+html[data-motion="reduced"] .dur-row button:active,
+html[data-motion="reduced"] .filter-pill button:active,
+html[data-motion="reduced"] .cats button:active{
+  transform:none;
+}

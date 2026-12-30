@@ -85,7 +85,8 @@ export function addSubtaskItem(subtasks, text, id) {
   const list = normalizeSubtasks(subtasks);
   const clean = typeof text === 'string' ? text.trim().slice(0, 120) : '';
   if (!clean || list.length >= MAX_SUBTASKS) return list;
-  const nextId = typeof id === 'string' && id.trim() ? id.trim() : makeSubId(list.length);
+  const suppliedId = typeof id === 'string' ? id.trim() : '';
+  const nextId = suppliedId && !list.some(item => item.id === suppliedId) ? suppliedId : makeSubId(list.length);
   return [...list, { id: nextId, text: clean, done: false }];
 }
 

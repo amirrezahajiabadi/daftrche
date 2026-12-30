@@ -31,6 +31,8 @@ test('the policy does not weaken script execution', () => {
   assert.ok(!policy['script-src'].includes("'unsafe-eval'"));
   assert.deepEqual(policy['object-src'], ["'none'"]);
   assert.deepEqual(policy['base-uri'], ["'self'"]);
+  // The Windows desktop shell (Tauri / WebView2) talks to its native process via the IPC URL.
+  assert.ok(policy['connect-src'].includes('http://ipc.localhost'), 'desktop IPC endpoint must be allowed');
   assert.ok(!html.match(/ on[a-z]+="/), 'inline event handlers would be blocked by the CSP');
 });
 

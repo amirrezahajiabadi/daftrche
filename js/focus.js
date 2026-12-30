@@ -6,10 +6,10 @@ import { APP_TITLE, LIB_ICONS } from './constants.js';
 import { confetti, beep } from './confetti.js';
 import { setTaskDone, dueLabel } from './tasks.js';
 import { notify, subscribe } from './bus.js';
-import { fekrbazMarkup } from './fekrbaz.js';
+import { getBooks } from './library.js';
+import { notifyFocusEnd, scheduleFocusEnd, cancelFocusEnd, ensureFocusReminderPermission } from './notifications.js';
 import { rememberFocus } from './ledger.js';
 import { qorqoriMarkup } from './qorqori.js';
-import { jingoolMarkup } from './jingool.js';
 import * as audio from './audio.js';
 
 /* ═══ Focus Session Model ═══
@@ -36,7 +36,8 @@ const END_MESSAGE = 'وقتت تموم شد.';
    while this module is being evaluated, so a browser that refuses storage on
    read (partitioned or locked-down) would take the whole boot down here. */
 let scene = readString('daftarche-scene', 'none');
-let ambOn = readString('daftarche-ambsound', '1') !== '0';
+/* Ambience is optional (product-scope-v4): it stays off until the reader turns it on. */
+let ambOn = readString('daftarche-ambsound', '0') === '1';
 let musicSel = readString('daftarche-music', 'none');
 let userList = [];
 let tracksLoaded = false;
@@ -76,6 +77,8 @@ function normalizeSession(raw) {
   else s.runStartedAt = null;
   s.taskCompleted = typeof s.taskCompleted === 'boolean' ? s.taskCompleted : null;
   s.rating = s.rating in RATINGS ? s.rating : null;
+  s.bookId = typeof s.bookId === 'string' && s.bookId ? s.bookId : null;
+  s.bookTitle = typeof s.bookTitle === 'string' && s.bookTitle.trim() ? s.bookTitle.trim() : null;
   return s;
 }
 
@@ -92,16 +95,20 @@ function persist() {
 }
 
 /* Start a session. Refuses (returns false) when one is already
-   active/paused — the caller shows the existing session instead. */
-export function startSession(taskId, plannedMin) {
+   active/paused — the caller shows the existing session instead.
+   A book is optional: the session carries it only as a companion note. */
+export function startSession(taskId, plannedMin, bookId = null) {
   if (getActiveSession()) return false;
   const task = getTask(taskId);
   if (!task || task.done) return false;
   const min = Number(plannedMin) > 0 ? Math.floor(Number(plannedMin)) : (task.durationMin || 25);
+  const book = bookId ? getBooks().find(b => b.id === bookId) : null;
   state.session = {
     id: newId(),
     taskId,
     taskTitle: task.text, // snapshot for history
+    bookId: book ? book.id : null,
+    bookTitle: book ? (book.title || 'کتاب') : null,
     startedAt: Date.now(),
     endedAt: null,
     plannedDurationMin: min,
@@ -112,6 +119,7 @@ export function startSession(taskId, plannedMin) {
     rating: null,
   };
   persist();
+  scheduleFocusEnd(state.session, Date.now() + min * 60000).catch(() => {});
   return true;
 }
 
@@ -122,6 +130,7 @@ export function pauseSession() {
   s.runStartedAt = null;
   s.status = 'paused';
   persist();
+  cancelFocusEnd(s).catch(() => {});
 }
 
 export function resumeSession() {
@@ -130,6 +139,7 @@ export function resumeSession() {
   s.runStartedAt = Date.now();
   s.status = 'active';
   persist();
+  scheduleFocusEnd(s, Date.now() + remainingSec(s) * 1000).catch(() => {});
 }
 
 /* Cancelled sessions keep their record but count as finished */
@@ -140,6 +150,7 @@ export function cancelSession() {
   s.status = 'cancelled';
   s.runStartedAt = null;
   persist();
+  cancelFocusEnd(s).catch(() => {});
   document.title = APP_TITLE;
 }
 
@@ -413,9 +424,9 @@ export function enterZenMode() {
   zenOpen = true;
   document.body?.classList.add('focus-zen');
   const charEl = $('#focusZenChar');
-  if (charEl && !charEl.innerHTML) charEl.innerHTML = fekrbazMarkup('focused');
+  if (charEl) charEl.hidden = true;
   const taskEl = $('#focusZenTask');
-  if (taskEl) taskEl.textContent = taskTitle(session.taskId);
+  if (taskEl) taskEl.textContent = taskTitle(session.taskId) + (session.bookTitle ? ` · ${session.bookTitle}` : '');
   ov.hidden = false;
   syncRunningUI();
   $('#focusZenExit')?.focus();
@@ -454,18 +465,24 @@ function renderFocusPage() {
   const card = $('.focus-page-card');
   if (!card) return;
   delete card.dataset.pick;
+  renderFocusTodayStats();
   const session = getActiveSession();
   const ended = state.session && state.session.status === 'completed' && !state.session._reflectDone;
+  const soundPanel = $('#soundDisclosure');
+  const isDesktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches;
+  if (!session || ended) document.body?.classList.remove('focus-sound-open');
 
   if (!session && !ended) {
     exitZenMode(false);
     document.body?.classList.remove('focus-immersive');
+    if (soundPanel && isDesktop) soundPanel.open = true;
     renderPickView();
     return;
   }
   if (ended) {
     exitZenMode(false);
     document.body?.classList.remove('focus-immersive');
+    if (soundPanel && isDesktop) soundPanel.open = true;
     renderEndedView();
     return;
   }
@@ -475,8 +492,8 @@ function renderFocusPage() {
   document.body?.classList.add('focus-immersive');
   const paused = session.status === 'paused';
   card.innerHTML = `
-    <span class="focus-char" aria-hidden="true">${fekrbazMarkup('focused')}</span>
     <p class="focus-task">در حال تمرکز روی<br><strong></strong></p>
+    <p class="focus-book-line" id="focusBookLine" hidden></p>
     <div class="focus-ring" id="focusRing" style="--fp:0">
       <div class="focus-inner">
         <div>
@@ -492,15 +509,21 @@ function renderFocusPage() {
       <button class="go" id="sessionFinish">پایان</button>
     </div>
     <div class="focus-page-actions">
-      <button class="focus-sound-toggle" id="focusSoundToggle" type="button" aria-expanded="false">صدا و موسیقی</button>
+      <button class="focus-sound-toggle" id="focusSoundToggle" type="button" aria-controls="soundDisclosure" aria-expanded="${document.body.classList.contains('focus-sound-open')}">صدا و موسیقی</button>
       <button class="focus-zen-toggle" id="focusZenBtn" type="button">حالت ذِن</button>
     </div>`;
   card.querySelector('strong').textContent = taskTitle(session.taskId);
+  const bookLine = card.querySelector('#focusBookLine');
+  if (bookLine && session.bookTitle) {
+    bookLine.hidden = false;
+    bookLine.textContent = `همراه «${session.bookTitle}»`;
+  }
   card.querySelector('#sessionPause')?.addEventListener('click', () => { pauseSession(); renderFocusPage(); updateFocusPill(); });
   card.querySelector('#sessionResume')?.addEventListener('click', () => { resumeSession(); renderFocusPage(); updateFocusPill(); });
   card.querySelector('#focusZenBtn')?.addEventListener('click', enterZenMode);
   card.querySelector('#focusSoundToggle')?.addEventListener('click', e => {
     const open = document.body.classList.toggle('focus-sound-open');
+    if (soundPanel) soundPanel.open = open;
     e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
     document.querySelectorAll('#page-focus .vibe-card').forEach(el => el.classList.toggle('open', open));
     if (open && window.innerHeight < 760) {
@@ -510,6 +533,7 @@ function renderFocusPage() {
   });
   card.querySelector('#sessionFinish')?.addEventListener('click', () => {
     exitZenMode(false);
+    cancelFocusEnd(session).catch(() => {});
     finalizeSession('completed');
     session._reflectDone = false;
     persist();
@@ -643,6 +667,9 @@ function renderPickView() {
   if (!open.length) { renderPickEmpty(card); return; }
 
   card.dataset.pick = '1';
+  const books = Array.isArray(getBooks()) ? getBooks() : [];
+  const recentBook = books.slice().sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0))[0];
+  const bookPick = recentBook?.lastReadAt ? recentBook.id : '';
   const rows = open.map(t => pickRowHtml(t, t.id === rec?.taskId ? rec : null)).join('');
   card.innerHTML = `
     <span class="focus-char" aria-hidden="true">${qorqoriMarkup('default')}</span>
@@ -650,7 +677,7 @@ function renderPickView() {
     <p class="focus-sub">${openSummary(open)}</p>
     <div class="pickbook">
       <button type="button" class="pickbook-head" id="pickToggle" aria-expanded="false" aria-controls="pickBookList">
-        <span>کار مورد نظرت</span>
+        <span class="pickbook-head-label" id="pickHeadLabel">کار مورد نظرت</span>
         <span class="pickbook-count">${faNum(open.length)} کار</span>
         <svg class="pickbook-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
@@ -663,14 +690,22 @@ function renderPickView() {
       </div>
     </div>
     <div class="focus-presets" id="focusPresets"></div>
+    ${books.length ? `<div class="focus-book">
+      <label class="focus-book-label" for="focusBook">همراه کتاب</label>
+      <select class="focus-book-select" id="focusBook">
+        <option value="">بدون کتاب</option>
+        ${books.map(b => `<option value="${esc(b.id)}"${b.id === bookPick ? ' selected' : ''}>${esc(b.title || 'کتاب')}</option>`).join('')}
+      </select>
+    </div>` : ''}
     <div class="focus-page-actions">
-      <button class="go" id="focusStartBtn" disabled>شروع تمرکز</button>
-      <span class="focus-start-hint" id="focusStartHint">برای شروع، ابتدا یک کار را انتخاب کن</span>
+      <button class="go" id="focusStartBtn">شروع تمرکز</button>
+      <span class="focus-start-hint" id="focusStartHint" hidden>برای شروع، ابتدا یک کار را انتخاب کن</span>
     </div>`;
 
   const startBtn = card.querySelector('#focusStartBtn');
   const startHint = card.querySelector('#focusStartHint');
-  let selId = '';
+  const headLabel = card.querySelector('#pickHeadLabel');
+  let selId = (rec && open.some(t => t.id === rec.taskId)) ? rec.taskId : (open[0]?.id || '');
 
   /* The book starts closed; its head is the handle. Opening stays a
      deliberate tap, the way a real notebook stays shut until picked up. */
@@ -696,16 +731,34 @@ function renderPickView() {
       presets.appendChild(b);
     });
   };
+  const syncHead = id => {
+    if (!headLabel) return;
+    const t = getTask(id);
+    headLabel.textContent = t ? t.text : 'کار مورد نظرت';
+  };
   const syncPresets = () => buildPresets(getTask(selId)?.durationMin || null);
 
-  /* Selection: the start button only wakes up once a task is chosen */
+  /* Selection: pre-select the recommended/first task for one-click start,
+     while letting the reader expand the book to switch at any time */
   const list = card.querySelector('#pickBookList');
+  if (selId) {
+    const defRadio = [...list.querySelectorAll('input[name="focusTask"]')].find(r => r.value === selId);
+    if (defRadio) defRadio.checked = true;
+    startBtn.disabled = false;
+    if (startHint) startHint.hidden = true;
+    syncHead(selId);
+    syncPresets();
+  } else {
+    startBtn.disabled = true;
+    if (startHint) startHint.hidden = false;
+  }
   list.addEventListener('change', e => {
     const input = e.target.closest('input[name="focusTask"]');
     if (!input) return;
     selId = input.value;
     startBtn.disabled = false;
     if (startHint) startHint.hidden = true;
+    syncHead(selId);
     syncPresets();
   });
 
@@ -728,12 +781,14 @@ function renderPickView() {
 
   syncPresets();
 
-  startBtn.addEventListener('click', () => {
+  startBtn.addEventListener('click', async () => {
     const task = getTask(selId);
     if (!task) return;
     const chosen = presets.querySelector('button.sel');
     const min = chosen ? Number(chosen.dataset.min) : (task.durationMin || 25);
-    if (!startSession(task.id, min)) { renderFocusPage(); updateFocusPill(); return; }
+    const bookId = card.querySelector('#focusBook')?.value || null;
+    await ensureFocusReminderPermission().catch(() => false);
+    if (!startSession(task.id, min, bookId)) { renderFocusPage(); updateFocusPill(); return; }
     state.pomoMin = min; savePomo(min);
     renderFocusPage();
     updateFocusPill();
@@ -747,7 +802,7 @@ function renderEndedView() {
   if (!card) return;
   const session = state.session;
   card.innerHTML = `
-    <span class="focus-char" aria-hidden="true">${jingoolMarkup('excited')}</span>
+    <span class="focus-char" aria-hidden="true">${qorqoriMarkup('happy')}</span>
     <p class="focus-task focus-end-msg">${END_MESSAGE}</p>
     <p class="focus-sub">کارت انجام شد؟</p>
     <div class="focus-page-actions">
@@ -777,7 +832,7 @@ function renderReflection() {
   if (!card) return;
   const session = state.session;
   card.innerHTML = `
-    <span class="focus-char" aria-hidden="true">${session.taskCompleted ? jingoolMarkup('celebrating') : fekrbazMarkup('thinking')}</span>
+    <span class="focus-char" aria-hidden="true">${session.taskCompleted ? qorqoriMarkup('celebrating') : qorqoriMarkup('thinking')}</span>
     <p class="focus-task">کارت انجام شد؟</p>
     <div class="focus-page-actions">
       <button class="go" id="reflYes">${LIB_ICONS.check} بله</button>
@@ -803,7 +858,7 @@ function renderRating() {
   if (!card) return;
   const session = state.session;
   card.innerHTML = `
-    <span class="focus-char" aria-hidden="true">${fekrbazMarkup('curious')}</span>
+    <span class="focus-char" aria-hidden="true">${qorqoriMarkup('thinking')}</span>
     <p class="focus-task">این تمرکز چطور بود؟</p>
     <div class="focus-rating">
       <button type="button" data-rating="good" aria-label="خوب بود">${LIB_ICONS.smile} خوب بود</button>
@@ -826,6 +881,7 @@ function renderRating() {
          reader's total minutes outlive it (js/ledger.js). */
       rememberFocus();
       persist();
+      renderFocusTodayStats();
       showSessionSummary();
       updateFocusPill();
       notify();
@@ -841,9 +897,9 @@ function showSessionSummary() {
   const mins = Math.max(1, Math.round((s.activeMs || 0) / 60000));
   const done = s.taskCompleted;
   card.innerHTML = `
-    <span class="focus-char" aria-hidden="true">${done ? jingoolMarkup('delighted') : fekrbazMarkup('proud')}</span>
+    <span class="focus-char" aria-hidden="true">${done ? qorqoriMarkup('celebrating') : qorqoriMarkup('default')}</span>
     <p class="focus-task">${done ? `آفرین! کارت تموم شد ${LIB_ICONS.spark}` : 'تمرکزت ثبت شد'}</p>
-    <p class="focus-sub">${faNum(mins)} دقیقه تمرکز${s.rating ? ' · ' + RATINGS[s.rating] : ''}</p>
+    <p class="focus-sub">${faNum(mins)} دقیقه تمرکز${s.rating ? ' · ' + RATINGS[s.rating] : ''}${s.bookTitle ? ` · همراه «${esc(s.bookTitle)}»` : ''}</p>
     <div class="focus-page-actions">
       <button class="go" id="summaryOk">باشه</button>
     </div>`;
@@ -910,6 +966,7 @@ function naturalEnd(session) {
   session._reflectDone = false;
   persist();
   updateFocusPill();
+  notifyFocusEnd(session).catch(() => {});
   notify();
   beep();
 }
@@ -932,25 +989,50 @@ function checkExpiry() {
 
 /* Display refresh only — timestamps stay the source of truth */
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  setInterval(() => {
-    const session = getActiveSession();
-    if (!session) return;
-    if (session.status === 'active' && remainingSec(session) <= 0) { checkExpiry(); return; }
+  const syncActiveUI = () => {
     if ($('#page-focus')?.classList.contains('active')) syncRunningUI();
     else updateFocusPill();
+  };
+  setInterval(() => {
+    const session = getActiveSession();
+    if (!session || session.status !== 'active') return;
+    if (remainingSec(session) <= 0) { checkExpiry(); return; }
+    if (document.hidden) return;
+    syncActiveUI();
   }, 1000);
 
   /* A hidden tab throttles its interval to about once a minute (and a sleeping
-     phone stops it altogether), so the expiry check is run again on return. */
+     phone stops it altogether), so the expiry check and UI sync run on return. */
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') checkExpiry();
+    if (document.visibilityState !== 'visible') return;
+    checkExpiry();
+    const session = getActiveSession();
+    if (session) syncActiveUI();
   });
 }
 
 /* ═══ Public page API ═══ */
 
+function renderFocusTodayStats() {
+  const minEl = $('#focusTodayMin');
+  const countEl = $('#focusTodayCount');
+  const badgeEl = $('#focusTodayBadge');
+  if (!minEl && !countEl) return;
+  const todayMs = +startOfToday();
+  const todayRecs = getHistory().filter(r => Number(r.endedAt) >= todayMs);
+  const totalMin = todayRecs.reduce((sum, r) => sum + (Number(r.actualDurationMin) || 0), 0);
+  if (minEl) minEl.textContent = faNum(totalMin);
+  if (countEl) countEl.textContent = faNum(todayRecs.length);
+  if (badgeEl) {
+    badgeEl.textContent = todayRecs.length === 0
+      ? 'آمادهٔ شروع'
+      : (totalMin >= 60 ? 'روز پربازده' : `${faNum(todayRecs.length)} جلسه ثبت شد`);
+  }
+}
+
 export function syncFocusPage() {
   renderFocusPage();
+  renderFocusTodayStats();
   updateFocusPill();
 }
 
@@ -985,7 +1067,7 @@ export function clearFocus() {
 /* Entry points (Decision Engine, task rows) all land here.
    A running session is never silently overwritten: the user is taken
    back to their existing session instead. */
-export function openFocus(taskId) {
+export async function openFocus(taskId) {
   if (getActiveSession()) {
     window.dispatchEvent(new CustomEvent('navigate', { detail: 'focus' }));
     syncFocusPage();
@@ -994,6 +1076,7 @@ export function openFocus(taskId) {
   const task = getTask(taskId);
   if (!task || task.done) return;
   // Suggested duration = the task's own estimate
+  await ensureFocusReminderPermission().catch(() => false);
   startSession(taskId, task.durationMin || state.pomoMin || 25);
   window.dispatchEvent(new CustomEvent('navigate', { detail: 'focus' }));
   syncFocusPage();
@@ -1027,5 +1110,5 @@ export function initFocusPage() {
   renderFocusPage();
   updateFocusPill();
   notify();
-  subscribe(() => { refreshIfPickView(); updateFocusPill(); });
+  subscribe(() => { refreshIfPickView(); renderFocusTodayStats(); updateFocusPill(); });
 }

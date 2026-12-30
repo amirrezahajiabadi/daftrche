@@ -69,12 +69,16 @@
   box-shadow:inset 0 0 0 1.5px var(--color-border-strong,var(--border))}
 .achv-pip.on{background:var(--accent);box-shadow:none}
 
-/* ═══ The page ═══ */
+/* ═══ The section inside Profile ═══
+   One card holds the summary and the whole catalogue: the badge card on the
+   profile used to be a doorway to a page of its own. */
+.profile-achv{display:flex;flex-direction:column;gap:14px}
+.profile-achv .vibe-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.profile-achv .achv-sum-head{margin-top:0}
+.achv-sub{color:var(--muted);font-size:12px;font-weight:500}
 
-#page-achv .app{gap:16px}
-
-.achv-rank{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);
-  padding:16px;box-shadow:var(--shadow-sm)}
+.achv-rank{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px;box-shadow:var(--shadow-sm);font-variant-numeric:tabular-nums}
 .achv-rank-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .achv-rank-top strong{font-family:var(--font-personality);font-size:19px;font-weight:700}
 .achv-rank-top span{color:var(--muted);font-size:12px;font-weight:500}
@@ -82,7 +86,7 @@
 .achv-rank-next{margin-top:8px;color:var(--muted);font-size:12px;font-weight:500}
 
 .achv-how-score{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
-.achv-how-score summary{color:var(--accent);font-size:12px;font-weight:600;cursor:pointer}
+.achv-how-score summary{color:var(--color-accent-text);font-size:12px;font-weight:600;cursor:pointer}
 .achv-how-score summary:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px;border-radius:var(--radius-xs)}
 .achv-how-score ul{list-style:none;margin-top:10px;display:flex;flex-direction:column;gap:6px}
 .achv-how-score li{display:grid;grid-template-columns:1fr auto auto auto;align-items:baseline;gap:8px;font-size:12px}
@@ -95,37 +99,41 @@
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);box-shadow:var(--shadow-sm)}
 .achv-tab{position:relative;display:flex;align-items:center;justify-content:center;gap:4px;
   border:none;background:transparent;font-family:var(--font-ui);font-size:12px;font-weight:600;
-  color:var(--text);padding:10px 2px;min-height:42px;border-radius:var(--radius-xs);cursor:pointer;
+  color:var(--text);padding:9px 4px;min-height:42px;border-radius:var(--radius-xs);cursor:pointer;white-space:nowrap;
   transition:color var(--duration-base),background var(--duration-base)}
-.achv-tab small{color:var(--muted);font-size:11px;font-weight:600}
+.achv-tab small{color:var(--muted);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
 .achv-tab.sel{background:var(--accent-soft);color:var(--text);box-shadow:inset 0 0 0 1.5px var(--accent)}
-.achv-tab.sel small{color:var(--text);opacity:.7}
+.achv-tab.sel small{color:var(--color-accent-text)}
 .achv-tab:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 
+#achvNear .stat-sec-head{margin-bottom:10px;padding-inline:2px}
 .achv-near{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .achv-near-card{contain:layout style;display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 8px;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);
-  box-shadow:var(--shadow-sm);cursor:pointer;font-family:var(--font-ui);text-align:center;
+  box-shadow:var(--shadow-sm);cursor:pointer;font-family:var(--font-ui);text-align:center;font-variant-numeric:tabular-nums;
   transition:transform var(--duration-fast) var(--ease-out),border-color var(--duration-fast)}
+.achv-near-card:focus-visible,.achv-item:focus-visible,.achv-more:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 .achv-near-card b{font-size:11.5px;font-weight:600;color:var(--text);line-height:1.4}
 .achv-near-card small{color:var(--color-text-secondary);font-size:11px;font-weight:500}
 
 .achv-list{display:flex;flex-direction:column;gap:8px}
 .achv-item{contain:layout style;display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;text-align:start;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);
-  box-shadow:var(--shadow-sm);cursor:pointer;font-family:var(--font-ui);min-height:64px;
+  box-shadow:var(--shadow-sm);cursor:pointer;font-family:var(--font-ui);min-height:64px;font-variant-numeric:tabular-nums;
   transition:transform var(--duration-fast) var(--ease-out),border-color var(--duration-fast),background var(--duration-base)}
 .achv-item.locked{background:var(--bg)}
 .achv-item.locked .achv-medal{background:var(--bg);color:var(--muted);border-color:var(--border)}
 .achv-item.locked .achv-fill{background:color-mix(in srgb,var(--text) 35%,transparent)}
 .achv-item.complete .achv-medal{border-color:var(--green)}
 .achv-item-main{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
-.achv-item-top{display:flex;align-items:baseline;gap:8px}
+.achv-item-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
 .achv-item-top b{font-size:13.5px;font-weight:600;color:var(--text)}
 .achv-kind{font-size:11px;font-weight:600;padding:2px 7px;border-radius:var(--radius-pill);
   background:var(--accent-soft);color:var(--text);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
 .achv-kind.k-legend{border-color:color-mix(in srgb,var(--green) 45%,transparent)}
 .achv-how{color:var(--muted);font-size:11.5px;font-weight:500;line-height:1.7}
+.achv-reward-pill{display:inline-flex;align-items:center;gap:4px;width:fit-content;font-size:11px;font-weight:600;
+  padding:2px 9px;border-radius:var(--radius-pill);color:var(--color-accent-text);background:var(--accent-soft);line-height:1.5}
 .achv-item-foot{display:flex;align-items:center;gap:10px}
 .achv-item-foot .achv-track{flex:1}
 /* The distance to the next rung is the one small number a reader acts on, so it
@@ -144,13 +152,13 @@
 .achv-record-main{grid-area:main;display:flex;flex-direction:column;gap:2px;min-width:0}
 .achv-record-main b{font-size:13px;font-weight:600}
 .achv-record-main small{color:var(--muted);font-size:11px;font-weight:500}
-.achv-record-val{grid-area:val;display:flex;align-items:baseline;gap:4px}
+.achv-record-val{grid-area:val;display:flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums}
 .achv-record-val b{font-family:var(--font-personality);font-size:21px;font-weight:700}
 .achv-record-val small{color:var(--muted);font-size:11px;font-weight:500}
-.achv-record-prev{grid-area:prev;color:var(--muted);font-size:11px;font-weight:500}
+.achv-record-prev{grid-area:prev;color:var(--muted);font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
 .achv-record.fresh{background:var(--accent-soft);border-radius:var(--radius-sm)}
 
-.achv-vs{display:flex;flex-direction:column;padding:10px 4px 4px}
+.achv-vs{display:flex;flex-direction:column;padding:10px 4px 4px;font-variant-numeric:tabular-nums}
 .achv-vs-score{display:flex;align-items:baseline;justify-content:center;gap:8px;text-align:center;flex-wrap:wrap}
 .achv-vs-score b{font-family:var(--font-personality);font-size:30px;font-weight:700}
 .achv-vs-score b.past{font-size:21px;color:var(--muted)}
@@ -162,7 +170,7 @@
 .achv-vs-lines span{color:var(--text);font-weight:500}
 .achv-vs-lines b{font-weight:700;font-family:var(--font-personality);font-size:15px;min-width:2em;text-align:end}
 .achv-vs-lines b.past{color:var(--muted);font-weight:600}
-.achv-dir{font-style:normal;font-size:11px;color:var(--muted)}
+.achv-dir{font-style:normal;font-size:11px;color:var(--muted);min-width:1.4em;display:inline-grid;place-items:center;text-align:center}
 .achv-dir.up{color:var(--green)}
 .achv-dir.down{color:var(--color-danger,var(--danger))}
 .achv-season{margin-top:12px;color:var(--muted);font-size:11.5px;font-weight:500;line-height:1.9}
@@ -185,7 +193,7 @@
 .achv-rung b{font-weight:600;color:var(--muted)}
 .achv-rung.on span,.achv-rung.on b{color:var(--text)}
 .achv-detail-how{margin-top:14px;color:var(--text);font-size:12.5px;font-weight:500;line-height:1.9}
-.achv-detail-done{margin-top:14px;color:var(--accent);font-size:12.5px;font-weight:600}
+.achv-detail-done{margin-top:14px;color:var(--color-accent-text);font-size:12.5px;font-weight:600}
 .achv-detail-at{margin-top:6px;color:var(--muted);font-size:11.5px;font-weight:500}
 .achv-detail-char{display:block;width:96px;height:96px;margin:12px auto 0}
 .achv-detail-char svg{width:100%;height:100%}
@@ -210,7 +218,7 @@
 .achv-unlock p{color:var(--text);font-size:13.5px;font-weight:500;line-height:2;margin:8px 0 0}
 .achv-unlock .ghost.sm{margin-top:8px;width:100%;min-height:42px;border:none;background:transparent;
   color:var(--muted);font-family:var(--font-ui);font-size:12.5px;font-weight:600;cursor:pointer}
-.achv-unlock .ghost.sm:hover{color:var(--accent)}
+.achv-unlock .ghost.sm:hover{color:var(--color-accent-text)}
 
 .achv-toast{z-index:98}
 
@@ -237,7 +245,9 @@
   .achv-sum-head .ring-wrap .ring-text{font-size:17px}
   .achv-sum-text strong{font-size:15.5px}
   .achv-near{grid-template-columns:repeat(2,1fr)}
-  .achv-near-card:nth-child(3){display:none}
+  .achv-near-card:nth-child(3){grid-column:1 / -1;flex-direction:row;text-align:start;gap:10px;padding:10px 12px}
+  .achv-near-card:nth-child(3) .achv-track{flex:1;min-width:48px}
+  .achv-near-card:nth-child(3) small{white-space:nowrap}
   .achv-item{padding:11px 12px;gap:10px}
   .achv-item-top b{font-size:12.5px}
   .achv-item-foot small{font-size:11px}

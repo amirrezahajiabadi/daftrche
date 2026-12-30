@@ -52,7 +52,10 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.bcmap': 'application/octet-stream',
+  '.ttf': 'font/ttf',
 };
 
 function serve() {
@@ -240,10 +243,16 @@ async function runViewport(browser, vp) {
       if (!page || !rail || !app) return null;
       const railRect = rail.getBoundingClientRect();
       const appRect = app.getBoundingClientRect();
-      return {
-        fromRail: appRect.left - railRect.right,
-        fromEdge: innerWidth - appRect.right,
-      };
+      const isRtl = document.documentElement.dir === 'rtl';
+      return isRtl
+        ? {
+            fromRail: railRect.left - appRect.right,
+            fromEdge: appRect.left,
+          }
+        : {
+            fromRail: appRect.left - railRect.right,
+            fromEdge: innerWidth - appRect.right,
+          };
     });
     if (gap) {
       check(vp.name, 'desktop column centred', Math.abs(gap.fromRail - gap.fromEdge) <= 24,

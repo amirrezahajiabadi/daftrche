@@ -7,6 +7,34 @@ import { gregorianToJalali, jalaliToGregorian } from '../js/jalali.js';
 const REF_DATE = new Date(2026, 4, 15, 10, 0, 0); // Friday, May 15, 2026 (Ordibehesht 25, 1405)
 const TODAY_KEY = dayKey(REF_DATE);
 
+test('duration tokens use the complete number, including decimal separators', () => {
+  for (const [token, minutes] of [['۲۳۰ دقیقه', 230], ['۳/۵ ساعت', 210], ['۴٫۲ ساعت', 252]]) {
+    const result = parseQuickAdd('تمرین ' + token, REF_DATE);
+    assert.equal(result.durationMin, minutes);
+    assert.equal(result.text, 'تمرین');
+  }
+});
+
+test('ordinary words and unknown hashtags survive quick add', () => {
+  const title = 'کتاب امروزی #constructor';
+  const result = parseQuickAdd(title, REF_DATE);
+  assert.equal(result.text, title);
+  assert.equal(result.dueDate, null);
+  assert.equal(result.cat, null);
+});
+
+test('a page range is preserved before a spoken time range', () => {
+  const result = parseQuickAdd('فصل ۵-۷ و جلسه ۵ تا ۷ عصر', REF_DATE);
+  assert.equal(result.text, 'فصل ۵-۷ و جلسه');
+  assert.equal(result.timeFrom, 17 * 60);
+  assert.equal(result.timeTo, 19 * 60);
+});
+
+test('midnight and noon are distinct', () => {
+  assert.equal(parseQuickAdd('ساعت ۱۲ شب', REF_DATE).timeFrom, 0);
+  assert.equal(parseQuickAdd('ساعت ۱۲ ظهر', REF_DATE).timeFrom, 720);
+});
+
 test('empty and whitespace inputs return safe defaults', () => {
   const def = { text: '', dueDate: null, timeFrom: null, timeTo: null, cat: null, durationMin: null };
   const r1 = parseQuickAdd('');

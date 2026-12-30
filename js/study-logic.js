@@ -613,3 +613,107 @@ export function mergeStudyData(local, incoming) {
     courses: Array.from(byId.values()),
   };
 }
+
+/**
+ * Standard 2-hour schedule time slots from 08:00 to 20:00 (480..1200 minutes).
+ */
+export const STUDY_TIME_SLOTS = Object.freeze([
+  Object.freeze({ id: '08-10', start: 480, end: 600, label: '۸–۱۰', rangeLabel: '۰۸:۰۰ تا ۱۰:۰۰' }),
+  Object.freeze({ id: '10-12', start: 600, end: 720, label: '۱۰–۱۲', rangeLabel: '۱۰:۰۰ تا ۱۲:۰۰' }),
+  Object.freeze({ id: '12-14', start: 720, end: 840, label: '۱۲–۱۴', rangeLabel: '۱۲:۰۰ تا ۱۴:۰۰' }),
+  Object.freeze({ id: '14-16', start: 840, end: 960, label: '۱۴–۱۶', rangeLabel: '۱۴:۰۰ تا ۱۶:۰۰' }),
+  Object.freeze({ id: '16-18', start: 960, end: 1080, label: '۱۶–۱۸', rangeLabel: '۱۶:۰۰ تا ۱۸:۰۰' }),
+  Object.freeze({ id: '18-20', start: 1080, end: 1200, label: '۱۸–۲۰', rangeLabel: '۱۸:۰۰ تا ۲۰:۰۰' }),
+]);
+
+/**
+ * Returns overlapping slot indices in `slots` for [timeFrom, timeTo).
+ * @param {number} timeFrom
+ * @param {number} timeTo
+ * @param {Array<{start: number, end: number}>} [slots]
+ * @returns {number[]}
+ */
+export function getSessionSlotIndices(timeFrom, timeTo, slots = STUDY_TIME_SLOTS) {
+  if (!Number.isFinite(timeFrom) || !Number.isFinite(timeTo) || timeTo <= timeFrom) return [];
+  const indices = [];
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i];
+    if (timeFrom < slot.end && slot.start < timeTo) {
+      indices.push(i);
+    }
+  }
+  return indices;
+}
+
+/**
+ * Builds a structured weekly timetable grouped by Iranian weekday and mapped onto 2-hour slots (8-20).
+ * Sessions completely outside 08:00-20:00 are collected in `day.extraSessions` so none are lost.
+ * @param {Array<Object>} courses
+ * @param {string} todayKey
+ * @param {{ parityFilter?: 'all'|'even'|'odd' }} [options]
+ * @returns {{ slots: ReadonlyArray<Object>, days: Array<Object>, totalSessions: number }}
+ */
+export function buildWeeklyTimetable(courses, todayKey, options = {}) {
+  const { parityFilter = 'all' } = options;
+  const activeFilter = parityFilter === 'even' || parityFilter === 'odd' ? parityFilter : 'all';
+  const todayDow = iranianWeekdayFromKey(todayKey);
+  const activeCourses = (Array.isArray(courses) ? courses : [])
+    .map(normalizeCourse)
+    .filter(c => c && !c.deletedAt);
+
+  let totalSessions = 0;
+  const days = [];
+
+  for (let dow = 0; dow < STUDY_WEEKDAYS.length; dow++) {
+    const daySessions = [];
+    for (const c of activeCourses) {
+      for (const s of c.sessions) {
+        if (s.dayOfWeek !== dow) continue;
+        const p = s.parity === 'even' || s.parity === 'odd' ? s.parity : 'all';
+        if (activeFilter !== 'all' && p !== 'all' && p !== activeFilter) continue;
+        const slotIndices = getSessionSlotIndices(s.timeFrom, s.timeTo, STUDY_TIME_SLOTS);
+        daySessions.push({
+          courseId: c.id,
+          courseName: c.name,
+          colorToken: c.colorToken,
+          instructor: c.instructor,
+          timeFrom: s.timeFrom,
+          timeTo: s.timeTo,
+          timeLabel: `${formatClock(s.timeFrom)} تا ${formatClock(s.timeTo)}`,
+          room: s.room,
+          parity: p,
+          slotIndices,
+        });
+      }
+    }
+
+    if (!daySessions.length) continue;
+    daySessions.sort((a, b) => a.timeFrom - b.timeFrom || a.courseName.localeCompare(b.courseName, 'fa'));
+    totalSessions += daySessions.length;
+
+    const cells = STUDY_TIME_SLOTS.map(() => []);
+    const extraSessions = [];
+    for (const sess of daySessions) {
+      if (sess.slotIndices.length > 0) {
+        cells[sess.slotIndices[0]].push(sess);
+      } else {
+        extraSessions.push(sess);
+      }
+    }
+
+    days.push({
+      dow,
+      dayName: STUDY_WEEKDAYS[dow],
+      isToday: dow === todayDow,
+      daySessions,
+      cells,
+      extraSessions,
+    });
+  }
+
+  return {
+    slots: STUDY_TIME_SLOTS,
+    days,
+    totalSessions,
+  };
+}

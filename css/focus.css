@@ -6,7 +6,6 @@
   gap:10px;
   margin-block-start:14px;
   padding-block-start:12px;
-  border-block-start:1.5px dashed var(--color-border);
 }
 .amb-ch{
   display:grid;
@@ -19,8 +18,8 @@
   align-items:center;
   justify-content:center;
   gap:6px;
-  min-height:36px;
-  padding-inline:12px;
+  min-height:44px;
+  padding-inline:14px;
   border:1.5px solid var(--color-border);
   border-radius:var(--radius-pill);
   background:transparent;
@@ -57,8 +56,8 @@
   align-items:center;
   justify-content:center;
   gap:6px;
-  min-height:38px;
-  padding-inline:16px;
+  min-height:44px;
+  padding-inline:18px;
   border:1.5px solid var(--color-border);
   border-radius:var(--radius-pill);
   background:transparent;
@@ -100,10 +99,7 @@
   display:grid;
   place-items:center;
 }
-.focus-zen-char .fekrbaz{
-  width:88px;
-  height:88px;
-}
+.focus-zen-char[hidden]{display:none}
 .focus-zen-task{
   font-family:var(--font-personality);
   font-size:18px;
@@ -143,6 +139,11 @@
   font-size:13.5px;
   font-weight:600;
   cursor:pointer;
+  transition:transform var(--duration-fast),background var(--duration-fast),border-color var(--duration-fast);
+}
+.focus-zen-actions .go:active,
+.focus-zen-actions .ghost:active{
+  transform:scale(.96);
 }
 .focus-zen-actions .go{
   border:none;
@@ -161,3 +162,112 @@ html[data-motion="reduced"] .amb-ch-mute,
 html[data-motion="reduced"] .focus-zen-toggle{
   transition:none;
 }
+
+/* ═══ Focus Bento Studio & Today Stats ═══ */
+.focus-studio{
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+  width:100%;
+  min-inline-size:0;
+}
+body.focus-immersive .focus-today-card,
+body.focus-immersive:not(.focus-sound-open) .focus-studio{
+  display:none;
+}
+body.focus-immersive.focus-sound-open .focus-studio{
+  max-width:500px;
+}
+.focus-today-card{
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+.focus-today-badge{
+  display:inline-flex;
+  align-items:center;
+  padding:4px 10px;
+  border-radius:var(--radius-pill);
+  background:var(--color-accent-soft);
+  color:var(--color-accent-text);
+  font-size:11.5px;
+  font-weight:600;
+  line-height:1.4;
+}
+.focus-today-stats{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.ft-stat{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  padding:14px 12px;
+  border-radius:16px;
+  background:var(--color-bg);
+  border:1px solid var(--color-border);
+  text-align:center;
+}
+.ft-stat b{
+  font-family:var(--font-personality);
+  font-size:24px;
+  font-weight:800;
+  line-height:1.15;
+  color:var(--color-text-primary);
+  font-variant-numeric:tabular-nums;
+}
+.ft-stat span{
+  font-size:12px;
+  font-weight:500;
+  color:var(--color-text-muted);
+}
+.pickbook-head-label{
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  text-align:start;
+  color:var(--color-text-primary);
+  font-weight:600;
+}
+.pickbook-head .pickbook-head-label{
+  color:var(--color-text-primary);
+  font-size:12.5px;
+}
+
+/* ═══ Focus Page Background Scenes (eagerly loaded so SVGs never flash unstyled) ═══ */
+.scenes{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.scene{position:absolute;inset:0;opacity:0;transition:opacity var(--duration-slow) ease}
+#page-focus.scene-rain .scene-rain{opacity:1}
+#page-focus.scene-sea .scene-sea{opacity:1}
+#page-focus.scene-forest .scene-forest{opacity:1}
+.scene-rain{background:linear-gradient(180deg,color-mix(in srgb,var(--color-accent) 16%,transparent),color-mix(in srgb,var(--color-accent) 4%,transparent) 55%,transparent)}
+.rain-drops i{position:absolute;top:-12%;width:2px;height:16px;border-radius:2px;background:color-mix(in srgb,var(--color-accent) 40%,transparent);animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(115vh)}}
+.scene-sea{background:linear-gradient(0deg,color-mix(in srgb,var(--color-accent) 18%,transparent),color-mix(in srgb,var(--color-accent) 5%,transparent) 45%,transparent 70%)}
+.waves{position:absolute;bottom:0;inset-inline-start:0;width:100%;height:160px;overflow:hidden}
+.waves svg{position:absolute;bottom:0;inset-inline-start:0;width:200%;height:100%;display:block}
+.waves svg:first-child{animation:waveMove 11s linear infinite}
+.waves svg:last-child{animation:waveMove 17s linear infinite reverse}
+.w1{fill:color-mix(in srgb,var(--color-accent) 22%,transparent)}
+.w2{fill:color-mix(in srgb,var(--color-accent) 14%,transparent)}
+@keyframes waveMove{to{transform:translateX(-50%)}}
+.scene-forest{background:linear-gradient(0deg,color-mix(in srgb,var(--color-success) 16%,transparent),color-mix(in srgb,var(--color-success) 4%,transparent) 50%,transparent 75%)}
+.trees{position:absolute;bottom:0;inset-inline-start:0;width:100%;height:140px;display:block}
+.trees path{fill:color-mix(in srgb,var(--color-success) 22%,transparent)}
+.flies i{position:absolute;width:5px;height:5px;border-radius:50%;background:color-mix(in srgb,var(--color-warning) 80%,transparent);animation:flyFloat 8s ease-in-out infinite,twinkle 4s ease-in-out infinite}
+@keyframes flyFloat{0%,100%{transform:translate(0,0)}25%{transform:translate(14px,-10px)}50%{transform:translate(-8px,-18px)}75%{transform:translate(-16px,-6px)}}
+.scene .rain-drops i,.scene .waves svg,.scene .flies i{animation-play-state:paused}
+#page-focus.scene-rain .scene-rain .rain-drops i,
+#page-focus.scene-sea .scene-sea .waves svg,
+#page-focus.scene-forest .scene-forest .flies i{animation-play-state:running}
+@media (prefers-reduced-motion:reduce){
+  .scene .rain-drops i,.scene .waves svg,.scene .flies i{animation:none!important}
+}
+html[data-motion="reduced"] .scene .rain-drops i,
+html[data-motion="reduced"] .scene .waves svg,
+html[data-motion="reduced"] .scene .flies i{animation:none!important}

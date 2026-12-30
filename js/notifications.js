@@ -9,9 +9,9 @@
 
 import { ICONS } from './constants.js';
 import { confirmDialog } from './dialog.js';
-import { enablePush, disablePush } from './push-service.js';
 import { isBusy } from './calm.js';
-import { isNative, scheduleNativeTaskNotification } from './native.js';
+import { isNative, isDesktop, notifyDesktop, getCapPlugin, hasNativeNotificationPermission, scheduleNativeTaskNotification, cancelNativeTaskNotification } from './native.js';
+import { updateTask as repoUpdateTask } from './taskrepo.js';
 
 const BELL_SVG = ICONS.bell;
 
@@ -32,12 +32,12 @@ const persist = () => { _save && _save(); _notify && _notify(); };
 
 /* ── Capability ── */
 export const notificationsSupported = () =>
-  isNative() || ('Notification' in window && 'serviceWorker' in navigator);
+  isNative() || isDesktop() || ('Notification' in window && 'serviceWorker' in navigator);
 
 /* ── Permission ──
    'default' → not asked yet; 'granted' → can show; 'denied' → blocked. */
 export function notificationPermission() {
-  if (isNative()) return 'granted';
+  if (isNative() || isDesktop()) return 'granted';
   return notificationsSupported() ? Notification.permission : 'unsupported';
 }
 
@@ -53,6 +53,7 @@ export function notificationPermission() {
    above both paths. */
 let primed = false;
 export async function explainReminders() {
+  if (isDesktop()) { primed = true; return true; }
   if (primed) return true;
   if (!isNative() && notificationsSupported() && Notification.permission === 'granted') {
     primed = true;
@@ -60,9 +61,11 @@ export async function explainReminders() {
   }
   if (isNative()) {
     try {
-      const { LocalNotifications } = await import('@capacitor/local-notifications');
-      const perm = await LocalNotifications.checkPermissions();
-      if (perm.display === 'granted') { primed = true; return true; }
+      const LocalNotifications = getCapPlugin('LocalNotifications');
+      if (LocalNotifications && typeof LocalNotifications.checkPermissions === 'function') {
+        const perm = await LocalNotifications.checkPermissions();
+        if (perm.display === 'granted') { primed = true; return true; }
+      }
     } catch { /* the reminder path reports its own failure */ }
   }
   const ok = await confirmDialog({
@@ -81,7 +84,7 @@ export async function explainReminders() {
    the resulting permission string. Never called automatically. */
 export async function requestNotificationPermission() {
   if (!notificationsSupported()) return 'unsupported';
-  if (isNative()) return 'granted';
+  if (isNative() || isDesktop()) return 'granted';
   if (Notification.permission !== 'default') return Notification.permission;
   try { return await Notification.requestPermission(); }
   catch { return 'denied'; }
@@ -92,6 +95,10 @@ export async function requestNotificationPermission() {
    best behaviour on desktop too); falls back to the page Notification. */
 async function showNotification(title, body, tag) {
   if (!notificationsSupported()) return;
+  if (isDesktop()) {
+    await notifyDesktop({ id: tag, title, body });
+    return;
+  }
   if (isNative()) {
     scheduleNativeTaskNotification({ id: tag, title, body, date: Date.now() });
     return;
@@ -151,7 +158,7 @@ function deliver(t, phase) {
 }
 
 export function checkDueTasksAndNotify(tasks) {
-  if (!notificationsSupported() || Notification.permission !== 'granted') { stopRetrying(); return; }
+  if (!notificationsSupported() || notificationPermission() !== 'granted') { stopRetrying(); return; }
   const d = new Date(); d.setHours(0, 0, 0, 0);
   const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -175,10 +182,8 @@ export function checkDueTasksAndNotify(tasks) {
 
 /* ── Per-task switch (called from the bell button on a task card) ──
    Returns the resulting boolean so the UI can reflect it.
-   The same user gesture also (re)creates the Web Push subscription so
-   reminders survive the app being fully closed; when push is unsupported
-   or the push server is absent, enablePush resolves null and the local
-   scheduler alone keeps working — the bell never fails visually. */
+   Everything is local: the OS notification and the app's own watcher are
+   the whole reminder path, so the bell never fails visually. */
 export async function setTaskNotify(task, on) {
   if (on) {
     /* Explained before the OS asks: the reader is told what the permission is
@@ -188,21 +193,25 @@ export async function setTaskNotify(task, on) {
     if (perm !== 'granted') return false; // UI stays off; the switch reflects reality
     // Turning it on re-arms the reminder for the current phase
     task.notifiedStatus = 'none';
-    // Background upgrade layer: best-effort, never blocks or errors the bell
-    enablePush().catch(() => {});
   } else {
-    // The very last bell going off tears the push subscription down so the
-    // server stops holding a dead endpoint for this device.
-    const anyRemaining = _getTasks ? _getTasks().some(t => t !== task && !t.deletedAt && t.notify) : false;
-    if (!anyRemaining) disablePush().catch(() => {});
+    if ((isNative() || isDesktop()) && task?.id) {
+      cancelNativeTaskNotification(`daftarche-soon-${task.id}`).catch(() => {});
+      cancelNativeTaskNotification(`daftarche-overdue-${task.id}`).catch(() => {});
+    }
   }
-  task.notify = on;
-  task.updatedAt = Date.now();
-  const currentVersion = Number.isInteger(Number(task.version ?? task.rev)) ? Number(task.version ?? task.rev) : 1;
-  task.version = currentVersion + 1;
-  task.rev = task.version;
-  persist();
-  if (on) checkDueTasksAndNotify([task]); // immediate feedback if it's already due
+  const patch = on
+    ? { notify: true, notifiedStatus: 'none' }
+    : { notify: false };
+  const res = task?.id ? repoUpdateTask(task.id, patch) : { ok: false };
+  if (!res.ok) {
+    task.notify = Boolean(on);
+    task.updatedAt = Date.now();
+    const currentVersion = Number.isInteger(Number(task.version ?? task.rev)) ? Number(task.version ?? task.rev) : 1;
+    task.version = currentVersion + 1;
+    task.rev = task.version;
+    persist();
+  }
+  if (on) checkDueTasksAndNotify([res.ok ? res.record : task]); // immediate feedback if it's already due
   return on;
 }
 
@@ -215,9 +224,6 @@ export function initNotifications(getTasks) {
   if (getTasks && !_getTasks) _getTasks = getTasks;
   const run = () => checkDueTasksAndNotify(getTasks());
   run();
-  // Re-register an already-valid push subscription with the backend (no
-  // prompts, no subscription creation on load — iOS-safe).
-  import('./push-service.js').then(m => m.syncExistingSubscription()).catch(() => {});
   // Gentle re-check: every 30 min while open, and whenever the app resurfaces
   setInterval(run, 30 * 60 * 1000);
   document.addEventListener('visibilitychange', () => {
@@ -243,4 +249,42 @@ export function refreshBell(li, task) {
   btn.classList.toggle('on', !!task.notify);
   btn.setAttribute('aria-pressed', String(!!task.notify));
   btn.title = task.notify ? 'یادآوری روشنه' : 'یادآوری خاموشه';
+}
+
+/* ── Focus session end ──
+   On Android the end is scheduled with the session, so it still arrives when
+   the WebView is closed or the phone sleeps. On the web the page speaks when
+   its own clock reaches zero — and only if permission was already granted
+   somewhere else; this never asks on its own. */
+const focusBody = session =>
+  [session?.taskTitle, session?.bookTitle].filter(Boolean).join(' · ') || 'دفترچه';
+
+/* The explanation card and the system ask happen once, from the start tap.
+   After that a focus schedule only checks its permission and stays silent. */
+export async function ensureFocusReminderPermission() {
+  if (isDesktop()) return true;
+  if (!isNative()) return false;
+  if (await hasNativeNotificationPermission()) return true;
+  if (!(await explainReminders())) return false;
+  return (await requestNotificationPermission()) === 'granted';
+}
+export async function scheduleFocusEnd(session, when) {
+  if ((!isNative() && !isDesktop()) || !session?.id) return false;
+  return scheduleNativeTaskNotification({
+    id: `daftarche-focus-${session.id}`,
+    title: 'وقت تمرکز تموم شد',
+    body: focusBody(session),
+    date: when,
+  }, { requestPermission: false });
+}
+export async function cancelFocusEnd(session) {
+  if ((!isNative() && !isDesktop()) || !session?.id) return false;
+  return cancelNativeTaskNotification(`daftarche-focus-${session.id}`);
+}
+export async function notifyFocusEnd(session) {
+  /* Android and Windows schedule the end in the native process; only the web
+     page speaks for itself when its clock reaches zero. */
+  if (isNative() || isDesktop() || !session) return;
+  if (notificationPermission() !== 'granted') return;
+  await showNotification('وقت تمرکز تموم شد', focusBody(session), `daftarche-focus-end-${session.id}`);
 }

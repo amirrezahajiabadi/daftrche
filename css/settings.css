@@ -10,8 +10,112 @@
    below it. Two settings in one card are separated by the hairline, never by a
    gap wide enough to look like one. */
 
-.set-item{display:flex;flex-direction:column;gap:5px;padding:14px 0}
+.settings-panel .vibe-head{
+  margin-bottom:4px;
+  padding-bottom:10px;
+  border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent);
+}
+.settings-panel .vibe-head strong{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-family:var(--font-personality);
+  font-size:15px;
+  font-weight:700;
+}
+.settings-panel .vibe-head strong::before{
+  content:'';
+  width:12px;
+  height:3.5px;
+  border-radius:var(--radius-pill);
+  background:var(--accent-soft);
+  flex-shrink:0;
+}
+.settings-panel .settings-divider{
+  background:color-mix(in srgb,var(--border) 75%,transparent);
+}
+.set-item{display:flex;flex-direction:column;gap:6px;padding:12px 0}
+.set-item:last-child{padding-bottom:2px}
+.vibe-card > .set-item:first-child{padding-top:2px}
 .set-item .settings-row{padding:0}
+.set-item .settings-row + .settings-row{
+  margin-top:4px;
+  padding-top:10px;
+}
+.settings-switch-row{cursor:pointer}
+.settings-panel .settings-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:36px;
+  padding:6px 14px;
+  line-height:1.4;
+}
+.vibe-card.settings-danger-card{
+  border-color:color-mix(in srgb,var(--color-danger) 28%,var(--color-border));
+}
+.settings-about{opacity:.85}
+
+/* Collapsible «more» drawers keep secondary settings one tap away. */
+.settings-more{
+  border:1px solid var(--color-border);
+  border-radius:20px;
+  background:var(--color-surface);
+  overflow:hidden;
+}
+.settings-more > summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-block-size:52px;
+  padding-block:12px;
+  padding-inline:18px;
+  cursor:pointer;
+  list-style:none;
+  font-family:var(--font-ui);
+  font-size:13px;
+  font-weight:600;
+  color:var(--color-text-secondary);
+  -webkit-tap-highlight-color:transparent;
+  transition:color .16s ease;
+}
+.settings-more > summary::-webkit-details-marker{display:none}
+.settings-more > summary::after{
+  content:"";
+  inline-size:8px;
+  block-size:8px;
+  border-inline-end:2px solid currentColor;
+  border-block-end:2px solid currentColor;
+  transform:rotate(45deg);
+  transition:transform .18s ease;
+  flex:none;
+}
+.settings-more[open] > summary{
+  color:var(--color-text-primary);
+  border-block-end:1px solid var(--color-border);
+}
+.settings-more[open] > summary::after{
+  transform:rotate(-135deg);
+}
+.settings-more > summary:focus-visible{
+  outline:2px solid var(--color-accent);
+  outline-offset:2px;
+}
+.settings-more-body{
+  padding-block:2px 14px;
+  padding-inline:18px;
+}
+.settings-more-body .settings-row{padding-block:10px}
+.worlds-lab{margin-block-start:12px}
+.worlds-lab .swatch-row{margin-block-start:10px}
+.settings-status{margin-block-start:4px}
+html[data-motion="reduced"] .settings-more > summary,
+html[data-motion="reduced"] .settings-more > summary::after{transition:none}
+@media (prefers-reduced-motion:reduce){
+  .settings-more > summary,
+  .settings-more > summary::after{transition:none}
+}
 
 /* The date the reader picked, shown as «۱۲ ۰۷۴ ۱۳۷۰» — month by its name rather than as ۱۲/۰۷۴/۱۳۷۰,
    because that is how they just chose it and it is the one form that needs no
@@ -39,8 +143,20 @@
 /* Empty, the row says so rather than leaving a blank gap that reads as a
    rendering fault. Kept in the markup as text so it is announced, not a
    placeholder that disappears when focused. */
-#bdDate.empty::before{content:'—';color:var(--color-text-muted);font-weight:400}
+#bdDate.empty::before{content:'ثبت تاریخ تولد';color:var(--color-accent-text);font-weight:600}
 #bdDate{display:inline}
+.bd-date:has(#bdDate.empty){
+  padding-inline:14px;
+  border-radius:var(--radius-pill);
+  border:1.5px solid color-mix(in srgb,var(--color-accent) 45%,transparent);
+  text-decoration:none;
+}
+@media (hover:hover){
+  .bd-date:has(#bdDate.empty):hover{
+    background:var(--accent-soft);
+    border-style:solid;
+  }
+}
 
 @media (max-width:480px){
   .bd-date{font-size:12px}
@@ -67,6 +183,10 @@
   color:var(--color-accent-strong);
   font-weight:700;
   cursor:pointer;
+}
+.bd-countdown-badge.is-today:focus-visible{
+  outline:2px solid var(--color-focus);
+  outline-offset:2px;
 }
 .bd-countdown-badge[hidden]{display:none}
 
@@ -106,8 +226,9 @@
 }
 
 @media (max-width:480px){
-  .set-item{padding:12px 0}
+  .set-item{padding:11px 0}
   .settings-hint{font-size:11.5px}
+  #textSizeSeg .seg-btn{padding:0 11px;font-size:12px}
 }
 
 /* ═══ Settings Dual Tabs ═══ */
@@ -216,6 +337,9 @@ html[data-motion="reduced"] .settings-tab{
   color:var(--color-accent-text);
   border:1px solid var(--color-border);
 }
+.update-status-badge[hidden]{
+  display:none;
+}
 .update-status-badge.ok{
   background:var(--color-accent-soft);
   color:var(--color-accent-text);
@@ -225,19 +349,42 @@ html[data-motion="reduced"] .settings-tab{
   color:var(--color-text-on-accent);
   border-color:var(--color-accent);
 }
-.update-status-badge.error,
+.update-status-badge.error{
+  background:color-mix(in srgb,var(--color-danger) 12%,transparent);
+  color:var(--color-danger);
+  border-color:color-mix(in srgb,var(--color-danger) 30%,transparent);
+}
 .update-status-badge.offline{
   background:var(--color-surface);
   color:var(--color-text-secondary);
+}
+.update-build-pill{
+  font-size:11px;
+  font-weight:600;
+  color:var(--color-text-muted);
+  font-variant-numeric:tabular-nums;
+}
+.update-build-pill[hidden]{
+  display:none;
+}
+.settings-panel .settings-btn[hidden]{
+  display:none !important;
 }
 .settings-btn-primary{
   background:var(--color-accent);
   color:var(--color-text-on-accent);
   border-color:var(--color-accent);
 }
+.diag-actions{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+}
 @media (hover:hover){
   .settings-btn-primary:hover{
-    opacity:.92;
+    background:var(--color-accent-strong);
+    border-color:var(--color-accent-strong);
+    color:var(--color-text-on-accent);
   }
 }
 .settings-btn:disabled{
@@ -260,14 +407,15 @@ html[data-motion="reduced"] .settings-tab{
 }
 .update-progress-fill{
   height:100%;
-  width:45%;
+  width:42%;
   background:var(--color-accent);
   border-radius:var(--radius-pill);
+  transform-origin:center;
   animation:update-progress-pulse 1.2s ease-in-out infinite alternate;
 }
 @keyframes update-progress-pulse{
-  0%{width:15%;margin-inline-start:0%}
-  100%{width:60%;margin-inline-start:40%}
+  0%{transform:translateX(-15%) scaleX(.7)}
+  100%{transform:translateX(120%) scaleX(1.1)}
 }
 @media (prefers-reduced-motion: reduce){
   .update-progress-fill{animation:none}
@@ -288,11 +436,12 @@ html[data-motion="reduced"] .update-progress-fill{
 /* Swatch Group Titles */
 .swatch-group-title{
   grid-column:1 / -1;
-  font-size:12px;
-  font-weight:600;
-  color:var(--color-text-secondary);
-  margin-block-start:12px;
+  font-size:12.5px;
+  font-weight:700;
+  color:var(--color-text-primary);
+  margin-block-start:8px;
   margin-block-end:2px;
+  padding-block-start:12px;
   display:flex;
   flex-direction:column;
   gap:3px;
@@ -301,6 +450,8 @@ html[data-motion="reduced"] .update-progress-fill{
 }
 .swatch-group-title:first-child{
   margin-block-start:2px;
+  padding-block-start:0;
+  border-block-start:0;
 }
 .swatch-group-sub{
   font-size:11px;
@@ -309,56 +460,4 @@ html[data-motion="reduced"] .update-progress-fill{
   line-height:1.6;
 }
 
-/* ═══ Cloud Sync & Account Card ═══ */
-.sync-auth-guest,
-.sync-auth-user{
-  display:flex;
-  flex-direction:column;
-  gap:10px;
-}
-.sync-auth-guest[hidden],
-.sync-auth-user[hidden],
-.sync-otp-step[hidden]{
-  display:none !important;
-}
-.sync-form-row{
-  display:flex;
-  flex-wrap:wrap;
-  gap:8px;
-  align-items:center;
-}
-.sync-input{
-  flex:1 1 180px;
-  min-width:0;
-  min-height:42px;
-  padding-inline:12px;
-  padding-block:8px;
-  border:1.5px solid var(--color-border);
-  border-radius:var(--radius-sm);
-  background:var(--color-surface);
-  color:var(--color-text-primary);
-  font-family:var(--font-ui);
-  font-size:13px;
-  direction:ltr;
-  text-align:start;
-}
-.sync-input:focus-visible{
-  outline:2px solid var(--color-accent);
-  outline-offset:2px;
-}
-.sync-otp-input{
-  flex:0 1 140px;
-  text-align:center;
-  font-weight:700;
-}
-.sync-actions-row{
-  display:flex;
-  flex-wrap:wrap;
-  gap:8px;
-  align-items:center;
-  padding-block-start:4px;
-}
-.sync-user-id{
-  direction:ltr;
-  font-weight:600;
-}
+

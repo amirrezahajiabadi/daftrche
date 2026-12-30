@@ -8,15 +8,33 @@
 import { $, faNum, faDigits, dayKey, esc } from './utils.js';
 import { LIB_ICONS } from './constants.js';
 import { getBook, updateBook, getBookBlob, renderShelf, bookDone, bookComplete, syncGoalPageCap } from './library.js';
+import { loadReaderFit, saveReaderFit, loadReaderHintSeen, saveReaderHintSeen } from './store.js';
 import { recordDay } from './week.js';
-import { jingoolMarkup } from './jingool.js';
 import { showNotice } from './dialog.js';
 import { isNative } from './native.js';
 
 import {
   clampZoom,
+  calcFitScale,
   PAGE_WINDOW_RADIUS,
 } from './reader-state.js';
+import {
+  loadPdfJs,
+  withTimeout,
+  ENGINE_BUDGET_MS,
+  CANVAS_BUDGET,
+  CANVAS_BUDGET_LAST,
+  TEXT_BUDGET,
+  TEXT_BUDGET_LAST,
+  OPEN_BACKSTOP,
+  DOC_BUDGET_MS,
+  NO_ENGINE_TEXT,
+  FALLBACK_REASONS,
+  PDF_ASSETS,
+} from './reader-pdfjs.js';
+import { updateGoalBar, celebrateCompletion, withTodayPages } from './reader-goal.js';
+import { createReaderTimer } from './reader-timer.js';
+import { createAutoRead } from './reader-autoread.js';
 
 import {
   pageBufferMap,
@@ -25,7 +43,12 @@ import {
   safeCleanup,
   releaseCanvas,
   setupPageCanvas,
+  snapshotCanvasToBuffer,
 } from './reader-canvas.js';
+
+import { createReaderSidebar } from './reader-sidebar.js';
+import { createReaderToolbar } from './reader-toolbar.js';
+import { createReaderView, READER_MODES } from './reader-view.js';
 
 import {
   initAnnotations,
@@ -43,49 +66,13 @@ import {
   syncDrawExtras,
   openNoteForCurrentPage,
   buildNotes,
+  exportNotes,
 } from './reader-annotations.js';
-
-const PDFJS_BASE = new URL('../assets/vendor/pdfjs', import.meta.url).href;
-
-let pdfjsLib = null;
-let pdfjsLoad = null;
-let pdfjsAttempt = 0;
-
-const pdfjsFile = (file, attempt) =>
-  `${PDFJS_BASE}/${file}${attempt ? `?retry=${attempt}` : ''}`;
-
-function loadPdfJs() {
-  if (pdfjsLib) return Promise.resolve(pdfjsLib);
-  if (!pdfjsLoad) {
-    const attempt = pdfjsAttempt;
-    pdfjsLoad = withTimeout(import(pdfjsFile('build/pdf.min.mjs', attempt)), ENGINE_BUDGET_MS)
-      .then(mod => {
-        mod.GlobalWorkerOptions.workerSrc = pdfjsFile('build/pdf.worker.min.mjs', attempt);
-        pdfjsLib = mod;
-        return mod;
-      })
-      .catch(err => { pdfjsLoad = null; pdfjsAttempt++; throw err; });
-  }
-  return pdfjsLoad;
-}
-
-const NO_ENGINE_TEXT = 'موتور نمایش PDF در دسترس نیست؛ اتصال اینترنت را بررسی کن و دوباره تلاش کن. تا آن وقت نمایشگر ساده فعال است و متن، هایلایت و یادداشت در دسترس نیست.';
-
-const FALLBACK_REASONS = {
-  manual: 'نمایشگر مرورگر برای این کتاب انتخاب شده؛ متن و هایلایت در دسترس نیست.',
-  engine: 'موتور نمایش PDF در دسترس نیست؛ اتصال اینترنت را بررسی کن و دوباره تلاش کن.',
-  auto: 'نمایشگر اختصاصی موفق نشد؛ نمایشگر ساده فعال شد و متن، هایلایت و یادداشت در دسترس نیست.',
-};
-
-const PDF_ASSETS = {
-  cMapUrl: `${PDFJS_BASE}/cmaps/`,
-  cMapPacked: true,
-  standardFontDataUrl: `${PDFJS_BASE}/standard_fonts/`,
-};
 
 let curBook = null;
 let curPage = 1;
 let zoom = 1;
+let fitMode = 'page';
 let pageScale = 1;
 let pdfDoc = null;
 let renderTask = null;
@@ -93,8 +80,6 @@ let textLayerTask = null;
 let pdfObjectUrl = null;
 let mode = 0;
 let bright = 1;
-const MODES = ['mode-light', 'mode-sepia', 'mode-dark'];
-let timer = { running: false, start: 0, interval: null };
 let resizeTimer = null;
 let textLayerBroken = false;
 let retryOnVisible = false;
@@ -103,50 +88,142 @@ let openSeq = 0;
 let renderSeq = 0;
 let hintTimer = null;
 let hintShown = false;
+let rangeTimer = null;
+let prewarmTimer = null;
+let prewarmTask = null;
+let readerZen = false;
 const sessionFallback = new Set();
 
-const withTimeout = (p, ms) => Promise.race([
-  p,
-  new Promise((_, rej) => setTimeout(() => rej(new Error('render-timeout')), ms)),
-]);
+const { timer, toggleTimer, stopTimerSession } = createReaderTimer({ getBook: () => curBook });
 
-const ENGINE_BUDGET_MS = 20000;
-const CANVAS_BUDGET = 12000;
-const CANVAS_BUDGET_LAST = 20000;
-const TEXT_BUDGET = 12000;
-const TEXT_BUDGET_LAST = 24000;
-const OPEN_BACKSTOP = 90000;
-const DOC_BUDGET_MS = 45000;
+const readerView = createReaderView({
+  getBook: () => curBook,
+  getPage: () => curPage,
+  getZoom: () => zoom,
+  setZoom: z => { zoom = z; },
+  getMode: () => mode,
+  setMode: m => { mode = m; },
+  getBright: () => bright,
+  setBright: b => { bright = b; },
+  getFitMode: () => fitMode,
+  setFitMode: f => { fitMode = f; },
+  getEngine: () => engine,
+  getPdfDoc: () => pdfDoc,
+  getPdfObjectUrl: () => pdfObjectUrl,
+  getReaderZen: () => readerZen,
+  setReaderZen: v => { readerZen = v; },
+  gotoPage: n => gotoPage(n),
+  renderPageSafe: (...args) => renderPageSafe(...args),
+  hideTooltip: () => toolbar.hideTooltip(),
+});
+const {
+  resetScroll, applyMode, syncModeBtn, applyOptics, setBrightness, applyZoom, toggleSettings,
+  syncSettingsUI, jumpToInputPage, toggleDockPop, setZen, onStageScroll, onStageTap,
+  onStageTouchStart, onStageTouchEnd, syncFitUI, toggleFitMode, toggleReaderZen,
+} = readerView;
 
+const { cancelAutoRead, pauseAutoRead, startAutoRead } = createAutoRead({
+  getBook: () => curBook,
+  getPage: () => curPage,
+  getEngine: () => engine,
+  togglePageRead: auto => togglePageRead(auto),
+});
+
+const sidebar = createReaderSidebar({
+  getPdfDoc: () => pdfDoc,
+  getBook: () => curBook,
+  getCurPage: () => curPage,
+  getDoneSet: bookDone,
+  onGotoPage: n => gotoPage(n),
+  onBuildNotes: (el, keepOpen) => buildNotes(el, keepOpen),
+  onExportNotes: () => exportNotes(),
+  onHidePopovers: () => toggleDockPop(null),
+  onToggleLayout: () => {
+    if (fitMode === 'width' && pdfDoc && engine === 'internal' && !$('#readerView')?.hidden) {
+      requestAnimationFrame(() => renderPageSafe(true));
+    }
+  },
+});
+
+const toolbar = createReaderToolbar({
+  isReaderOpen: () => !$('#readerView')?.hidden,
+  actions: {
+    prevPage: () => gotoPage(curPage - 1),
+    nextPage: () => gotoPage(curPage + 1),
+    togglePagePop: () => toggleDockPop('#pagePop'),
+    markRead: () => togglePageRead(),
+    highlight: () => toggleHighlight(),
+    pen: () => togglePen(),
+    eraser: () => toggleEraser(),
+    undoStroke: () => undoLastStroke(),
+    addNote: () => { toggleDockPop(null); togglePen(false); openNoteForCurrentPage(); },
+    zoomIn: () => applyZoom(zoom * 1.2),
+    zoomOut: () => applyZoom(zoom / 1.2),
+    zoomReset: () => applyZoom(1),
+    fitToggle: () => toggleFitMode(),
+    timerToggle: () => toggleTimer(),
+    sidebarToggle: () => sidebar.toggle(),
+    zenToggle: () => toggleReaderZen(),
+    escape: () => {
+      if (readerZen) toggleReaderZen(false);
+      else if (sidebar.isOpen()) sidebar.toggle(false);
+      $('#notesSheet').hidden = true;
+      $('#hlBar').hidden = true;
+      $('#eraseToast').hidden = true;
+      $('#noteOverlay').hidden = true;
+      toggleSettings(false);
+      toggleDockPop(null);
+    },
+  },
+});
+
+/* js/app.js is the only listener for «open-book»: it loads the markup and this
+   module on the first book, then calls openReader itself. */
 export function initReader() {
-  window.addEventListener('open-book', e => openReader(e.detail));
   window.addEventListener('close-reader', closeReader);
   $('#readerBack').onclick = closeReader;
-  $('#prevPage').onclick = () => gotoPage(curPage - 1);
-  $('#nextPage').onclick = () => gotoPage(curPage + 1);
-  $('#zoomIn').onclick = () => applyZoom(zoom * 1.2);
-  $('#zoomOut').onclick = () => applyZoom(zoom / 1.2);
-  $('#zoomVal')?.addEventListener('click', () => applyZoom(1));
+  $('#edgePrevPage')?.addEventListener('click', () => gotoPage(curPage - 1));
+  $('#edgeNextPage')?.addEventListener('click', () => gotoPage(curPage + 1));
+  toolbar.bindEvents();
+  sidebar.bindEvents();
+  $('#zenBtn')?.addEventListener('click', () => { toggleReaderZen(); toggleSettings(false); });
+  $('#zenExitBtn')?.addEventListener('click', () => toggleReaderZen(false));
   $('#firstPageBtn')?.addEventListener('click', () => { gotoPage(1); toggleDockPop(null); });
+  $('#midPageBtn')?.addEventListener('click', () => {
+    const mid = Math.max(1, Math.round((curBook?.numPages || 1) / 2));
+    gotoPage(mid);
+    toggleDockPop(null);
+  });
   $('#lastPageBtn')?.addEventListener('click', () => { if (curBook?.numPages) { gotoPage(curBook.numPages); toggleDockPop(null); } });
-  $('#pageRange').addEventListener('input', e => {
+  const rangeEl = $('#pageRange');
+  rangeEl?.addEventListener('input', e => {
     const p = parseInt(e.target.value, 10);
+    if (!Number.isFinite(p)) return;
     const inp = $('#pageJumpInput');
     if (inp) inp.value = p;
-    gotoPage(p);
+    const total = curBook?.numPages || 1;
+    const lbl = $('#pageLabel');
+    if (lbl) lbl.textContent = curBook?.numPages ? `${faNum(p)} / ${faNum(total)}` : faNum(p);
+    const pctEl = $('#pagePopPct');
+    if (pctEl) pctEl.textContent = `${faNum(Math.round((p / total) * 100))}٪`;
+    clearTimeout(rangeTimer);
+    rangeTimer = setTimeout(() => gotoPage(p), 85);
   });
-  $('#markReadBtn').onclick = () => togglePageRead();
+  rangeEl?.addEventListener('change', e => {
+    clearTimeout(rangeTimer);
+    const p = parseInt(e.target.value, 10);
+    if (Number.isFinite(p)) gotoPage(p);
+  });
   $('#readerEngine').onclick = () => switchEngine();
 
   /* Scene lighting mode cycle */
-  $('#dockMode').onclick = () => { mode = (mode + 1) % MODES.length; applyMode(); };
+  $('#dockMode').onclick = () => { mode = (mode + 1) % READER_MODES.length; applyMode(); };
 
   /* Page jump popover */
   $('#pageJumpGo')?.addEventListener('click', jumpToInputPage);
   $('#pageJumpInput')?.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); jumpToInputPage(); }
   });
-  $('#pagePill').onclick = () => toggleDockPop('#pagePop');
   $('#goalChip')?.addEventListener('click', () => {
     if (curBook) window.dispatchEvent(new CustomEvent('open-goal', { detail: curBook.id }));
   });
@@ -157,7 +234,7 @@ export function initReader() {
   $('#modeChips').addEventListener('click', e => {
     const chip = e.target.closest('.set-chip[data-mode]');
     if (!chip) return;
-    mode = Number(chip.dataset.mode) % MODES.length;
+    mode = Number(chip.dataset.mode) % READER_MODES.length;
     applyMode();
   });
   $('#readerBright').addEventListener('input', e => setBrightness(Number(e.target.value)));
@@ -174,10 +251,15 @@ export function initReader() {
   $('#readerStage').addEventListener('click', onStageTap);
   $('#readerStage').addEventListener('touchstart', onStageTouchStart, { passive: true });
   $('#readerStage').addEventListener('touchend', onStageTouchEnd, { passive: false });
+  $('#readerStage').addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey) || $('#readerView').hidden) return;
+    e.preventDefault();
+    applyZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+  }, { passive: false });
   $('#fallbackRetry').onclick = () => switchEngine('internal');
-  $('#readerHint').onclick = () => { $('#readerHint').hidden = true; };
+  $('#readerHint').onclick = () => { $('#readerHint').hidden = true; saveReaderHintSeen(); };
   window.addEventListener('goal-changed', () => {
-    if (curBook && !$('#readerView').hidden) updateGoalBar();
+    if (curBook && !$('#readerView').hidden) updateGoalBar(curBook);
   });
 
   /* Initialize Annotations Engine */
@@ -194,33 +276,8 @@ export function initReader() {
     toggleDockPop,
   });
 
-  /* Notes & Add note triggers */
-  $('#addNoteBtn').onclick = () => { toggleDockPop(null); togglePen(false); openNoteForCurrentPage(); };
-  $('#readerNotes').onclick = () => { toggleDockPop(null); buildNotes(); $('#notesSheet').hidden = false; };
   $('#settingsSheet')?.addEventListener('click', e => {
     if (e.target === $('#settingsSheet')) toggleSettings(false);
-  });
-
-  /* Keyboard shortcuts */
-  document.addEventListener('keydown', e => {
-    if ($('#readerView').hidden) return;
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-    if (e.key === 'ArrowRight') gotoPage(curPage + 1);
-    if (e.key === 'ArrowLeft') gotoPage(curPage - 1);
-    if (e.key === 'PageDown') { gotoPage(curPage + 1); e.preventDefault(); }
-    if (e.key === 'PageUp') { gotoPage(curPage - 1); e.preventDefault(); }
-    if (e.key === 'p' && !e.ctrlKey && !e.metaKey) { togglePen(); e.preventDefault(); }
-    if (e.key === 'h' && !e.ctrlKey && !e.metaKey) { toggleHighlight(); e.preventDefault(); }
-    if (e.key === 'e' && !e.ctrlKey && !e.metaKey) { toggleEraser(); e.preventDefault(); }
-    if ((e.key === 'z' || e.key === 'Z') && (e.ctrlKey || e.metaKey)) { undoLastStroke(); e.preventDefault(); }
-    if (e.key === 'Escape') {
-      $('#notesSheet').hidden = true;
-      $('#hlBar').hidden = true;
-      $('#eraseToast').hidden = true;
-      $('#noteOverlay').hidden = true;
-      toggleSettings(false);
-      toggleDockPop(null);
-    }
   });
 
   document.addEventListener('mousedown', e => {
@@ -258,175 +315,18 @@ export function initReader() {
   $('#readTimerBtn').onclick = toggleTimer;
 }
 
-function applyMode() {
-  const stage = $('#readerStage');
-  MODES.forEach(m => stage.classList.remove(m));
-  stage.classList.add(MODES[mode]);
-  applyOptics();
-  syncModeBtn();
-  syncSettingsUI();
-}
-
-function syncModeBtn() {
-  const btn = $('#dockMode');
-  MODES.forEach(m => btn.classList.remove(m));
-  btn.classList.add(MODES[mode]);
-  btn.title = ['نور روز', 'سپیا', 'نور شب'][mode];
-  btn.setAttribute('aria-label', btn.title);
-}
-
-function applyOptics() {
-  const stage = $('#readerStage');
-  stage.style.setProperty('--reader-bright', String(bright));
-  stage.classList.toggle('has-fx', mode !== 0 || bright !== 1);
-}
-
-function setBrightness(percent) {
-  bright = Math.min(1.4, Math.max(0.6, percent / 100));
-  applyOptics();
-  syncSettingsUI();
-}
-
-function applyZoom(next) {
-  const z = clampZoom(next, 0.5, 3.0);
-  if (z === zoom) return;
-  zoom = z;
-  if (engine === 'browser') {
-    $('#pdfFrame').src = `${pdfObjectUrl}#page=${curPage}&zoom=${Math.round(zoom * 100)}`;
-  } else {
-    renderPageSafe();
+function cancelPrewarm() {
+  clearTimeout(prewarmTimer);
+  prewarmTimer = null;
+  if (prewarmTask) {
+    try { prewarmTask.cancel(); } catch {}
+    prewarmTask = null;
   }
-  syncSettingsUI();
-}
-
-function toggleSettings(on) {
-  const open = typeof on === 'boolean' ? on : $('#settingsSheet').hidden;
-  $('#settingsSheet').hidden = !open;
-  $('#dockSettings').classList.toggle('on', open);
-  $('#dockSettings').setAttribute('aria-expanded', String(open));
-  if (open) toggleDockPop(null);
-  syncSettingsUI();
-}
-
-function syncSettingsUI() {
-  const b = Math.round(bright * 100);
-  $('#readerBright').value = String(b);
-  $('#brightVal').textContent = faNum(b) + '٪';
-  $('#zoomVal').textContent = faNum(Math.round(zoom * 100)) + '٪';
-  const zoomIn = $('#zoomIn');
-  const zoomOut = $('#zoomOut');
-  if (zoomIn) zoomIn.disabled = zoom >= 3.0;
-  if (zoomOut) zoomOut.disabled = zoom <= 0.5;
-  document.querySelectorAll('#modeChips .set-chip').forEach(c => {
-    const on = Number(c.dataset.mode) === mode;
-    c.classList.toggle('on', on);
-    c.setAttribute('aria-pressed', String(on));
-  });
-}
-
-function jumpToInputPage() {
-  const inp = $('#pageJumpInput');
-  if (!inp || !curBook) return;
-  const val = parseInt(inp.value, 10);
-  if (Number.isFinite(val)) {
-    const total = curBook.numPages || 1;
-    const clamped = Math.max(1, Math.min(total, val));
-    gotoPage(clamped);
-    toggleDockPop(null);
-  }
-}
-
-let openPop = null;
-function toggleDockPop(sel) {
-  const target = sel && sel !== openPop ? sel : null;
-  openPop = target;
-  const pagePop = $('#pagePop');
-  if (pagePop) pagePop.hidden = target !== '#pagePop';
-  const pagePill = $('#pagePill');
-  if (pagePill) {
-    pagePill.classList.toggle('on', target === '#pagePop');
-    pagePill.setAttribute('aria-expanded', String(target === '#pagePop'));
-  }
-  if (target === '#pagePop') {
-    const input = $('#pageJumpInput');
-    if (input) {
-      input.value = curPage || 1;
-      input.min = '1';
-      input.max = String(curBook?.numPages || 999999);
-      setTimeout(() => { try { input.focus(); input.select(); } catch (_) {} }, 50);
-    }
-  }
-  if (target) $('#hlBar').hidden = true;
-}
-
-let zenHidden = false, scrollRaf = 0, lastScrollTop = 0;
-function setZen(on) {
-  if (on === zenHidden) return;
-  zenHidden = on;
-  const ribbon = $('#readerRibbon');
-  if (ribbon) ribbon.classList.toggle('zen-scrolled', on);
-  const dock = $('#readerDock');
-  if (dock) dock.classList.toggle('zen', on);
-  if (on) {
-    const pagePop = $('#pagePop');
-    if (pagePop && !pagePop.hidden) toggleDockPop(null);
-  }
-}
-
-function onStageScroll() {
-  if (scrollRaf) return;
-  scrollRaf = requestAnimationFrame(() => {
-    scrollRaf = 0;
-    const stage = $('#readerStage');
-    const dy = stage.scrollTop - lastScrollTop;
-    lastScrollTop = stage.scrollTop;
-    if (stage.scrollTop < 16) setZen(false);
-    else if (dy > 8) setZen(true);
-    else if (dy < -8) setZen(false);
-  });
-}
-
-function onStageTap(e) {
-  if (e.target.closest('#hlBar,.dock-pop,.sheet,.overlay,.reader-ribbon,.reader-page-pop,.reader-subribbon')) return;
-  if (zenHidden) setZen(false);
-  else toggleDockPop(null);
-}
-
-let swipeOrigin = null;
-function inActiveSelection(node) {
-  const sel = window.getSelection();
-  if (!sel || sel.isCollapsed || !sel.rangeCount) return false;
-  if (!node || sel.containsNode?.(node, true)) return true;
-  return [...sel.getClientRects()].some(r => r.width > 1 && r.height > 1);
-}
-
-function onStageTouchStart(e) {
-  swipeOrigin = null;
-  if (e.touches.length !== 1) return;
-  if (zoom !== 1 || isPenActive() || isEraseActive()) return;
-  if ($('#readerView').hidden) return;
-  if (e.target.closest('#hlBar,.dock-pop,.sheet,.overlay,.reader-page-pop,.reader-subribbon,#notesSheet')) return;
-  if (inActiveSelection(e.target)) return;
-  const t = e.touches[0];
-  swipeOrigin = { x: t.clientX, y: t.clientY };
-}
-
-function onStageTouchEnd(e) {
-  const start = swipeOrigin;
-  swipeOrigin = null;
-  if (!start || e.touches.length) return;
-  const t = e.changedTouches[0];
-  if (!t) return;
-  const dx = t.clientX - start.x;
-  const dy = t.clientY - start.y;
-  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-  if (curBook && curPage >= (curBook.numPages || 1) && dx > 0) return;
-  if (curPage <= 1 && dx < 0) return;
-  e.preventDefault();
-  gotoPage(curPage + (dx > 0 ? 1 : -1));
 }
 
 function teardownEngine() {
+  cancelPrewarm();
+  clearTimeout(rangeTimer);
   if (renderTask) { try { renderTask.cancel(); } catch (e) {} renderTask = null; }
   if (textLayerTask) { try { textLayerTask.cancel(); } catch (e) {} textLayerTask = null; }
   if (pdfDoc) { try { pdfDoc.destroy(); } catch (e) {} pdfDoc = null; }
@@ -457,13 +357,15 @@ function switchEngine(to) {
 }
 
 function maybeShowHighlightHint() {
-  if (hintShown || engine !== 'internal') return;
+  if (hintShown || engine !== 'internal' || loadReaderHintSeen()) return;
   if (!$('#textLayer').querySelector('span')) return;
   hintShown = true;
   const hint = $('#readerHint');
+  if (!hint) return;
+  ($('#readerHintText') || hint).textContent = 'برای هایلایت، قلم رو بردار و روی صفحه بکش';
   hint.hidden = false;
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => { hint.hidden = true; }, 7000);
+  hintTimer = setTimeout(() => { hint.hidden = true; saveReaderHintSeen(); }, 6500);
 }
 
 export async function openReader(id, opts = {}) {
@@ -474,10 +376,17 @@ export async function openReader(id, opts = {}) {
   cancelAutoRead();
   curBook = book;
   curPage = Math.max(1, book.lastPage || 1);
+  fitMode = resolveDefaultFit();
+  zoom = 1;
+  timer.interval = null;
+  const timerEl = $('#timerText');
+  if (timerEl) timerEl.textContent = faDigits('0:00');
+  sidebar.resetBook();
+  toggleReaderZen(false);
   teardownEngine();
   textLayerBroken = false;
   setZen(false);
-  lastScrollTop = 0;
+  resetScroll();
   toggleDockPop(null);
   toggleSettings(false);
   $('#shelfView').hidden = true;
@@ -486,7 +395,7 @@ export async function openReader(id, opts = {}) {
   $('#readerHint').hidden = true;
   $('#readerTitle').textContent = book.title;
   updatePageUI();
-  updateGoalBar();
+  updateGoalBar(curBook);
   const thumb = $('#readerThumb');
   if (book.cover) { thumb.src = book.cover; thumb.hidden = false; } else thumb.hidden = true;
   $('#readerLoading').hidden = false;
@@ -583,7 +492,7 @@ export async function openReader(id, opts = {}) {
   }
   if (seq !== openSeq) return;
   updatePageUI();
-  updateGoalBar();
+  updateGoalBar(curBook);
   $('#readerLoading').hidden = true;
   startAutoRead();
 }
@@ -613,6 +522,9 @@ export function closeReader() {
   $('#donePop').hidden = true;
   $('#readerHint').hidden = true;
   $('#readerLoading').hidden = true;
+  toolbar.hideTooltip();
+  sidebar.resetBook();
+  toggleReaderZen(false);
   setZen(false);
   toggleDockPop(null);
   toggleSettings(false);
@@ -670,6 +582,7 @@ async function maybeGenerateCover(page) {
 
 async function renderPage(keepScroll) {
   if (!pdfDoc || !curBook) return { canvasOk: true, cancelled: true };
+  cancelPrewarm();
   const doc = pdfDoc, seq = openSeq;
   const myRender = ++renderSeq, atPage = curPage;
   const stale = () => myRender !== renderSeq || doc !== pdfDoc || seq !== openSeq || atPage !== curPage;
@@ -681,41 +594,63 @@ async function renderPage(keepScroll) {
   const stage = $('#readerStage');
   const box = await stageBox();
   if (stale()) { safeCleanup(page); return { canvasOk: true, cancelled: true }; }
-  const availW = box.w - 28;
+  const availW = box.w - (box.w >= 760 ? 40 : 28);
   const availH = box.h - 28;
   const base = page.getViewport({ scale: 1 });
-  const fit = Math.min(availW / base.width, availH / base.height);
-  const scale = Math.max(0.2, fit * zoom);
+  const scale = calcFitScale({
+    availW,
+    availH,
+    baseWidth: base.width,
+    baseHeight: base.height,
+    fitMode,
+    zoom,
+  });
   const viewport = page.getViewport({ scale });
 
   pageScale = scale;
   const canvas = $('#pdfCanvas');
   const rawDpr = window.devicePixelRatio || 1;
-  const { dpr: safeDpr } = setupPageCanvas(canvas, viewport, zoom, rawDpr);
+  const { safeDpr } = setupPageCanvas(canvas, viewport, zoom, rawDpr);
   wrap.style.width = viewport.width + 'px';
   wrap.style.height = viewport.height + 'px';
 
   const ctx = canvas.getContext('2d');
   let canvasOk = false;
-  const budgets = [CANVAS_BUDGET, CANVAS_BUDGET_LAST];
-  for (let attempt = 0; attempt < budgets.length && !canvasOk; attempt++) {
+  let wasCancelled = false;
+  const cached = pageBufferMap.get(atPage);
+  const cacheHit = !!(
+    cached && cached.complete && cached.canvas &&
+    Math.abs((cached.scale || 0) - scale) < 1e-4 &&
+    cached.width === canvas.width && cached.height === canvas.height
+  );
+  if (cacheHit) {
+    ctx.drawImage(cached.canvas, 0, 0);
+    canvasOk = true;
+  } else {
+    const budgets = [CANVAS_BUDGET, CANVAS_BUDGET_LAST];
+    for (let attempt = 0; attempt < budgets.length && !canvasOk; attempt++) {
+      await settleRenderTask(renderTask);
+      try {
+        if (stale()) { safeCleanup(page); return { canvasOk: true, cancelled: true }; }
+        renderTask = page.render({
+          canvasContext: ctx,
+          viewport,
+          transform: safeDpr !== 1 ? [safeDpr, 0, 0, safeDpr, 0, 0] : null,
+        });
+        await withTimeout(renderTask.promise, budgets[attempt]);
+        canvasOk = true;
+      } catch (e) {
+        if (e?.name === 'RenderingCancelledException') { wasCancelled = true; canvasOk = true; break; }
+        console.warn(e);
+      }
+    }
     await settleRenderTask(renderTask);
-    try {
-      if (stale()) { safeCleanup(page); return { canvasOk: true, cancelled: true }; }
-      renderTask = page.render({
-        canvasContext: ctx,
-        viewport,
-        transform: safeDpr !== 1 ? [safeDpr, 0, 0, safeDpr, 0, 0] : null,
-      });
-      await withTimeout(renderTask.promise, budgets[attempt]);
-      canvasOk = true;
-    } catch (e) {
-      if (e?.name === 'RenderingCancelledException') { canvasOk = true; break; }
-      console.warn(e);
+    renderTask = null;
+    if (!stale() && canvasOk && !wasCancelled) {
+      const snap = snapshotCanvasToBuffer(canvas, scale);
+      if (snap) pageBufferMap.set(atPage, snap);
     }
   }
-  await settleRenderTask(renderTask);
-  renderTask = null;
   if (stale()) { safeCleanup(page); return { canvasOk: true, cancelled: true }; }
   if (!canvasOk) {
     $('#textLayer').innerHTML = '';
@@ -726,7 +661,7 @@ async function renderPage(keepScroll) {
 
   if (!$('#readerLoading').hidden) {
     updatePageUI();
-    updateGoalBar();
+    updateGoalBar(curBook);
     $('#readerLoading').hidden = true;
   }
   if (canvasOk && curPage === 1 && curBook && !curBook.cover) {
@@ -768,14 +703,72 @@ async function renderPage(keepScroll) {
 
   prepareDrawCanvas(true);
   paintHighlights();
-  if (!keepScroll) stage.scrollTop = 0;
+  if (keepScroll && typeof keepScroll === 'object' && stage) {
+    requestAnimationFrame(() => {
+      if (stale()) return;
+      if (stage.scrollWidth > stage.clientWidth) {
+        stage.scrollLeft = Math.max(0, keepScroll.rx * stage.scrollWidth - stage.clientWidth / 2);
+      }
+      if (stage.scrollHeight > stage.clientHeight) {
+        stage.scrollTop = Math.max(0, keepScroll.ry * stage.scrollHeight - stage.clientHeight / 2);
+      }
+    });
+  } else if (!keepScroll) {
+    stage.scrollTop = 0;
+  }
 
-  // Prune active buffers to keep at most visible page ± 1 page
+  // Prune isolated offscreen buffers outside [atPage - 1, atPage + 1]
   prunePageBuffers(atPage);
-  pageBufferMap.set(atPage, { canvas, width: canvas.width, height: canvas.height, renderTask });
-
   cleanupWhenIdle(page);
+  schedulePrewarm(atPage + 1, scale, doc, seq, myRender);
   return { canvasOk: true };
+}
+
+function schedulePrewarm(nextPage, scale, doc, seq, myRender) {
+  cancelPrewarm();
+  if (!doc || !curBook || nextPage > (curBook.numPages || 0) || engine !== 'internal') return;
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+  const hit = pageBufferMap.get(nextPage);
+  if (hit && hit.complete && Math.abs((hit.scale || 0) - scale) < 1e-4) return;
+  prewarmTimer = setTimeout(async () => {
+    prewarmTimer = null;
+    if (myRender !== renderSeq || doc !== pdfDoc || seq !== openSeq || engine !== 'internal') return;
+    let offscreen = null;
+    let p = null;
+    try {
+      p = await doc.getPage(nextPage);
+      if (myRender !== renderSeq || doc !== pdfDoc || seq !== openSeq) return;
+      const vp = p.getViewport({ scale });
+      offscreen = document.createElement('canvas');
+      const { safeDpr } = setupPageCanvas(offscreen, vp, zoom, window.devicePixelRatio || 1);
+      const octx = offscreen.getContext('2d');
+      if (!octx) return;
+      prewarmTask = p.render({
+        canvasContext: octx,
+        viewport: vp,
+        transform: safeDpr !== 1 ? [safeDpr, 0, 0, safeDpr, 0, 0] : null,
+      });
+      await withTimeout(prewarmTask.promise, CANVAS_BUDGET);
+      prewarmTask = null;
+      if (myRender !== renderSeq || doc !== pdfDoc || seq !== openSeq) {
+        releaseCanvas(offscreen);
+        return;
+      }
+      pageBufferMap.set(nextPage, {
+        canvas: offscreen,
+        width: offscreen.width,
+        height: offscreen.height,
+        scale,
+        complete: true,
+      });
+      prunePageBuffers(curPage);
+    } catch {
+      prewarmTask = null;
+      if (offscreen) releaseCanvas(offscreen);
+    } finally {
+      if (p) safeCleanup(p);
+    }
+  }, 160);
 }
 
 const renderPageSafe = (keepScroll) => renderPage(keepScroll).catch(err => {
@@ -790,14 +783,22 @@ function updatePageUI() {
     range.value = curPage;
     range.max = String(curBook?.numPages || 1);
   }
+  const pctEl = $('#pagePopPct');
+  if (pctEl) pctEl.textContent = `${faNum(Math.round((curPage / total) * 100))}٪`;
+  const midBtn = $('#midPageBtn');
+  if (midBtn) midBtn.disabled = total < 3;
   const prevBtn = $('#prevPage');
   const nextBtn = $('#nextPage');
   const firstBtn = $('#firstPageBtn');
   const lastBtn = $('#lastPageBtn');
+  const edgePrev = $('#edgePrevPage');
+  const edgeNext = $('#edgeNextPage');
   if (prevBtn) prevBtn.disabled = curPage <= 1;
   if (nextBtn) nextBtn.disabled = curPage >= total;
   if (firstBtn) firstBtn.disabled = curPage <= 1;
   if (lastBtn) lastBtn.disabled = curPage >= total;
+  if (edgePrev) { edgePrev.disabled = curPage <= 1; edgePrev.hidden = total <= 1 || engine === 'browser'; }
+  if (edgeNext) { edgeNext.disabled = curPage >= total; edgeNext.hidden = total <= 1 || engine === 'browser'; }
 
   const hasMarks = (curBook?.highlights || []).some(h => h.page === curPage);
   const undoBtn = $('#strokeUndoBtn');
@@ -828,6 +829,7 @@ function updatePageUI() {
     notesBadge.hidden = totalNotes <= 0;
   }
   updateMarkBtn();
+  sidebar.refresh();
 }
 
 function gotoPage(n) {
@@ -845,7 +847,7 @@ function gotoPage(n) {
     renderPageSafe();
   }
   updatePageUI();
-  updateGoalBar();
+  updateGoalBar(curBook);
   startAutoRead();
 }
 
@@ -861,50 +863,6 @@ function updateMarkBtn() {
   $('#pageWrap')?.classList.toggle('is-read', read);
 }
 
-const AUTO_READ_MS = 60000;
-const autoRead = { t: null, left: 0, since: 0, bookId: null, page: 0 };
-
-function cancelAutoRead() {
-  clearTimeout(autoRead.t);
-  autoRead.t = null;
-  autoRead.left = 0;
-}
-function pauseAutoRead() {
-  if (autoRead.t === null) return;
-  clearTimeout(autoRead.t);
-  autoRead.t = null;
-  autoRead.left = Math.max(0, autoRead.left - (Date.now() - autoRead.since));
-}
-function runAutoRead() {
-  clearTimeout(autoRead.t);
-  autoRead.t = null;
-  if (!curBook || engine !== 'internal' || autoRead.left <= 0) return;
-  if (document.hidden || $('#readerView').hidden) return;
-  if (bookDone(curBook).has(curPage)) return;
-  autoRead.since = Date.now();
-  autoRead.t = setTimeout(autoMarkRead, autoRead.left);
-}
-function startAutoRead() {
-  autoRead.bookId = curBook ? curBook.id : null;
-  autoRead.page = curPage;
-  autoRead.left = AUTO_READ_MS;
-  runAutoRead();
-}
-function autoMarkRead() {
-  autoRead.t = null;
-  autoRead.left = 0;
-  if (!curBook || curBook.id !== autoRead.bookId || curPage !== autoRead.page) return;
-  if (engine !== 'internal' || document.hidden || $('#readerView').hidden) return;
-  if (bookDone(curBook).has(curPage)) return;
-  togglePageRead(true);
-}
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pauseAutoRead();
-    else if (curBook && autoRead.bookId === curBook.id && autoRead.page === curPage) runAutoRead();
-  });
-}
-
 function togglePageRead(auto = false) {
   if (!auto) cancelAutoRead();
   const done = new Set(curBook.completedPages || []);
@@ -915,103 +873,14 @@ function togglePageRead(auto = false) {
   curBook.stats = withTodayPages(curBook.stats, marked ? 1 : -1);
   updateBook(curBook.id, { completedPages: curBook.completedPages, stats: curBook.stats, lastReadAt: Date.now() });
   updatePageUI();
-  updateGoalBar();
+  updateGoalBar(curBook);
   if (bookComplete(curBook)) celebrateCompletion();
 }
 
-function updateGoalBar() {
-  const bar = $('#goalBar');
-  const chipText = $('#goalChipText');
-  const chip = $('#goalChip');
-  if (!curBook) return;
-  const st = curBook.stats?.[dayKey(new Date())] || { pages: 0, minutes: 0 };
-  const rawG = Number(curBook.goal?.pagesPerDay);
-  const g = Number.isFinite(rawG) && rawG > 0 ? rawG : null;
-  const pct = g ? Math.min(100, Math.round((st.pages / g) * 100)) : 0;
-  const goalName = curBook.goal?.text ? `<span class="goal-name">${LIB_ICONS.target} ${esc(curBook.goal.text)}</span>` : '';
-
-  if (chipText) {
-    if (g) {
-      chipText.innerHTML = `${LIB_ICONS.target} ${faNum(st.pages)}/${faNum(g)}`;
-    } else if (curBook.goal?.text) {
-      chipText.innerHTML = `${LIB_ICONS.target} ${esc(curBook.goal.text)}`;
-    } else {
-      chipText.innerHTML = `${LIB_ICONS.target} هدف`;
-    }
-  }
-  if (chip) {
-    chip.title = g ? `هدف امروز: ${faNum(st.pages)} از ${faNum(g)} صفحه (${faNum(pct)}٪)` : 'تنظیم هدف مطالعه';
-  }
-  if (bar) {
-    bar.setAttribute('aria-valuenow', String(pct));
-    bar.innerHTML = (g || goalName)
-      ? `<div class="goal-track"><i style="width:${pct}%"></i></div>`
-      : '';
-  }
-  const editBtn = $('#goalEdit');
-  if (editBtn) editBtn.onclick = () => window.dispatchEvent(new CustomEvent('open-goal', { detail: curBook.id }));
-}
-
-let donePopTimer = null;
-function celebrateCompletion() {
-  $('#donePopChar').innerHTML = jingoolMarkup('celebrating');
-  $('#donePop').hidden = false;
-  clearTimeout(donePopTimer);
-  donePopTimer = setTimeout(() => { $('#donePop').hidden = true; }, 3200);
-}
-
-function toggleTimer() {
-  const btn = $('#readTimerBtn');
-  if (!timer.running) {
-    timer.running = true;
-    timer.start = Date.now();
-    btn.classList.add('on');
-    btn.setAttribute('aria-pressed', 'true');
-    btn.title = 'پایان تایمر مطالعه';
-    $('#timerText').textContent = faDigits('0:00');
-    timer.interval = setInterval(() => {
-      const s = Math.floor((Date.now() - timer.start) / 1000);
-      $('#timerText').textContent = faDigits(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-    }, 1000);
-  } else {
-    stopTimerSession();
-  }
-}
-
-function stopTimerSession() {
-  const ms = Date.now() - timer.start;
-  clearInterval(timer.interval);
-  timer.running = false;
-  const btn = $('#readTimerBtn');
-  if (btn) {
-    btn.classList.remove('on');
-    btn.setAttribute('aria-pressed', 'false');
-    btn.title = 'شروع تایمر مطالعه';
-  }
-  const s = Math.floor(ms / 1000);
-  const txt = $('#timerText');
-  if (txt) txt.textContent = faDigits(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-  const m = ms >= 30000 ? Math.round(ms / 60000) : 0;
-  if (m > 0 && curBook) addToday('minutes', m);
-  if (ms >= 30000) recordDay();
-  updateGoalBar();
-}
-
-function withTodayPages(stats, delta) {
-  const k = dayKey(new Date());
-  const next = Object.assign({}, stats || {});
-  const day = Object.assign({ pages: 0, minutes: 0 }, next[k]);
-  day.pages = Math.max(0, (Number(day.pages) || 0) + delta);
-  next[k] = day;
-  return next;
-}
-
-function addToday(kind, v) {
-  const k = dayKey(new Date());
-  curBook.stats = curBook.stats || {};
-  curBook.stats[k] = curBook.stats[k] || { pages: 0, minutes: 0 };
-  curBook.stats[k][kind] += v;
-  updateBook(curBook.id, { stats: curBook.stats });
+function resolveDefaultFit() {
+  const saved = loadReaderFit();
+  if (saved) return saved;
+  return (typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches) ? 'width' : 'page';
 }
 
 export {

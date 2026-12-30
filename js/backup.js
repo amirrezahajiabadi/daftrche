@@ -41,6 +41,10 @@ export const BACKUP_MAX_CHARS = 5 * 1024 * 1024;
 const EXCLUDED = new Set([
   'daftarche-seen-version',
   'daftarche-birthday-seen',
+  /* Legacy/future sync & auth keys stay excluded so a restored backup never
+     signs a device in or carries stale sync state. */
+  'daftarche-sync-auth-v1',
+  'daftarche-sync-state-v1',
   'daftarche_auth_v1',
   'daftarche_sync_cursor_v1',
   'daftarche_last_sync_at_v1',
@@ -49,11 +53,6 @@ const EXCLUDED = new Set([
   'daftarche_sync_enabled',
   'daftarche-auth-v1',
   'daftarche-sync-cursor-v1',
-  'daftarche-re7-tapes',
-  'daftarche-re7-sfx-muted',
-  'daftarche-re7-music',
-  'daftarche-gtasa-sfx-muted',
-  'daftarche-gtasa-saves',
 ]);
 
 export const isBackupKey = key =>
@@ -77,6 +76,8 @@ const SHAPES = {
   'daftarche-ledger': 'object',
   'daftarche-achievements': 'object',
   'daftarche-birthday-wishes': 'object',
+  'daftarche-projects-v1': 'object',
+  'daftarche-pages-v1': 'object',
 };
 
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -111,6 +112,23 @@ export function collectBackup(storage, { now = new Date(), release = '' } = {}) 
 /* Read a backup file's text and decide whether it can be restored. Never
    throws; answers { ok: true, backup, count } or { ok: false, reason } with a
    reason in the app's own voice so the page can show it as it is. */
+const UNSAFE_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function hasUnsafeJsonKey(value, depth = 0) {
+  if (depth > 32) return true;
+  if (!value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (hasUnsafeJsonKey(value[i], depth + 1)) return true;
+    }
+    return false;
+  }
+  for (const k of Object.keys(value)) {
+    if (UNSAFE_JSON_KEYS.has(k)) return true;
+    if (hasUnsafeJsonKey(value[k], depth + 1)) return true;
+  }
+  return false;
+}
+
 export function parseBackup(text) {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, reason: 'فایل خالیه.' };
   if (text.length > BACKUP_MAX_CHARS) return { ok: false, reason: 'این فایل خیلی بزرگه و پشتیبان دفترچه نیست.' };
@@ -119,7 +137,7 @@ export function parseBackup(text) {
   try { obj = JSON.parse(text); }
   catch { return { ok: false, reason: 'این فایل خوانده نشد؛ پشتیبان دفترچه نیست یا خراب شده.' }; }
 
-  if (!isPlainObject(obj) || obj.app !== BACKUP_APP) {
+  if (!isPlainObject(obj) || hasUnsafeJsonKey(obj) || obj.app !== BACKUP_APP) {
     return { ok: false, reason: 'این فایل پشتیبان دفترچه نیست.' };
   }
   if (!Number.isInteger(obj.format) || obj.format < 1) {
@@ -144,7 +162,7 @@ export function parseBackup(text) {
       try { parsed = JSON.parse(v); }
       catch { return { ok: false, reason: 'بخشی از این پشتیبان خراب است و رد شد.' }; }
       const good = shape === 'array' ? Array.isArray(parsed) : isPlainObject(parsed);
-      if (!good) return { ok: false, reason: 'بخشی از این پشتیبان خراب است و رد شد.' };
+      if (!good || hasUnsafeJsonKey(parsed)) return { ok: false, reason: 'بخشی از این پشتیبان خراب است و رد شد.' };
     }
   }
 

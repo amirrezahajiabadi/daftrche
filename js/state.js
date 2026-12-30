@@ -58,6 +58,12 @@ export function normalizeTask(t) {
   task.subtasks = normalizeSubtasks(task.subtasks);
   task.repeat = normalizeRepeat(task.repeat);
   task.courseId = typeof task.courseId === 'string' && task.courseId.trim() ? task.courseId.trim() : null;
+  task.projectId = typeof task.projectId === 'string' && task.projectId.trim() ? task.projectId.trim() : null;
+  task.sectionId = typeof task.sectionId === 'string' && task.sectionId.trim() ? task.sectionId.trim() : null;
+  task.notes = typeof task.notes === 'string' ? task.notes.slice(0, 2000) : '';
+  task.labels = Array.isArray(task.labels)
+    ? [...new Set(task.labels.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim().slice(0, 64)))].slice(0, 12)
+    : [];
   return task;
 }
 

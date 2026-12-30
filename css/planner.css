@@ -7,38 +7,25 @@
 
 /* ── The day ── */
 .wk-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
-  /* The same inner padding as the month card it sits beside (css/calendar.css). */
-  padding:12px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:14px}
-.wk-panel-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  padding:14px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:14px}
+.wk-panel-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .wk-panel-head h2{font-family:var(--font-personality);font-size:18px;font-weight:700;margin:0}
 .wk-rel{font-size:11px;font-weight:600;padding:3px 10px;border-radius:var(--radius-pill);
   color:var(--muted);background:var(--bg)}
-.wk-rel.today{color:var(--accent-text);background:var(--accent-soft)}
+.wk-rel.today{color:var(--color-accent-text);background:var(--accent-soft)}
 .wk-rel.past{color:var(--muted)}
-.wk-rel.future{color:var(--accent-text)}
+.wk-rel.future{color:var(--color-accent-text)}
 
-/* The quick add is the same pill the Today page already has — same border, same
-   surface-fill, same six pixels of breathing room around a 44px button. Those
-   six pixels are the whole of it: --shadow-accent is a hard 4px drop with no
-   blur, so a pill that hugged its button any tighter would have the round
-   button's shadow crossing the pill's own border and read as two shapes
-   overlapping. */
 .wk-add{display:flex;align-items:center;gap:10px;background:var(--bg);border:1.5px solid var(--border);
   border-radius:var(--radius-pill);padding-block:5px;padding-inline:16px 5px;box-shadow:none;
   transition:border-color var(--duration-base),box-shadow var(--duration-base),background var(--duration-slow)}
-/* One ring, and it belongs to the row: the field inside never draws its own, so
-   a focused reader sees a single outline rather than two sharing the same box. */
-.wk-add:focus-within{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.wk-add:focus-within{border-color:var(--accent);box-shadow:none}
 .wk-add.shake{animation:shake var(--duration-base) ease;border-color:var(--danger)!important}
-/* The field paints nothing at all — no box of its own, no focus ring, no UA
-   field look. The app has a global :focus-visible outline, so a bare input would
-   draw a second rounded box inside the pill the moment it is focused; the row's
-   own border is the only outline the reader should see. */
 .wk-add input{flex:1;min-width:0;border:none;outline:none;box-shadow:none;border-radius:0;
   appearance:none;-webkit-appearance:none;background:transparent;color:var(--text);
   font-family:var(--font-ui);font-size:15px;font-weight:400;padding:9px 0}
 .wk-add input::placeholder{color:var(--muted);font-weight:400}
-.wk-go{flex:0 0 auto;width:40px;height:40px;min-width:40px;min-height:40px;border:none;border-radius:50%;background:var(--accent);
+.wk-go{flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;border:none;border-radius:50%;background:var(--accent);
   color:var(--color-text-on-accent);cursor:pointer;display:grid;place-items:center;
   box-shadow:none;transition:transform var(--duration-fast) var(--ease-spring),background var(--duration-fast);-webkit-tap-highlight-color:transparent}
 .wk-go:hover{background:var(--color-accent-strong);transform:scale(1.02);box-shadow:none}
@@ -47,8 +34,9 @@
 
 /* ── The optional span ── */
 .wk-span{display:flex;flex-direction:column;gap:8px}
-.wk-span-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:var(--font-ui);font-size:12px;font-weight:600;padding:6px 12px;border-radius:var(--radius-pill);cursor:pointer;transition:all var(--duration-fast);width:fit-content}
+.wk-span-toggle{display:inline-flex;align-items:center;gap:6px;min-height:36px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:var(--font-ui);font-size:12px;font-weight:600;padding:6px 12px;border-radius:var(--radius-pill);cursor:pointer;transition-property:background-color,color,border-color,opacity,transform,box-shadow;transition-duration:var(--duration-fast);width:fit-content}
 .wk-span-toggle:hover{border-color:var(--accent);color:var(--accent)}
+.wk-span-toggle:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 .wk-span-body{display:flex;flex-direction:column;gap:8px;animation:fadeIn var(--duration-fast) ease}
 .wk-span-body[hidden]{display:none}
 .wk-span-lab{font-size:11.5px;font-weight:600;color:var(--color-text-muted)}
@@ -74,8 +62,9 @@
 
 /* ── The day's tasks ── */
 .wk-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.wk-row{contain:layout style;display:flex;align-items:center;gap:9px;background:var(--color-bg);border:1px solid var(--color-border);
-  border-radius:var(--radius-sm);padding:9px 12px}
+.wk-row{contain:layout style;display:flex;align-items:center;gap:8px;background:var(--color-bg);border:1px solid var(--color-border);
+  border-radius:var(--radius-md);padding:10px 12px;transition:border-color var(--duration-fast),box-shadow var(--duration-fast)}
+@media (hover:hover){.wk-row:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--color-border))}}
 .wk-check{width:25px;height:25px;flex-shrink:0;position:relative;border-radius:var(--radius-xs);
   border:2px solid var(--muted);background:transparent;cursor:pointer;display:grid;place-items:center;
   color:transparent;transition:background var(--duration-fast) var(--ease-out),border-color var(--duration-fast)}
@@ -88,54 +77,43 @@
 .wk-row[data-p="mid"] .wk-dot{background:var(--color-warning)}
 .wk-row[data-p="high"] .wk-dot{background:var(--color-danger)}
 .wk-row.done .wk-dot{opacity:.25}
-.wk-title{flex:1;min-width:0;font-family:var(--font-ui);font-size:13.5px;font-weight:500;line-height:1.7;word-break:break-word}
+.wk-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.wk-title{font-family:var(--font-ui);font-size:13.5px;font-weight:500;line-height:1.65;word-break:break-word}
 .wk-row.done .wk-title{color:var(--muted);font-weight:400;text-decoration:line-through;
   text-decoration-color:color-mix(in srgb,var(--muted) 70%,transparent)}
-/* The span: the reason this row is on this day at this hour, so it is set in the
-   accent rather than in a chip grey — it is the planner's own signal. */
+.wk-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.wk-cat{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;padding:1px 7px;
+  border-radius:var(--radius-pill);color:var(--cc);background:color-mix(in srgb,var(--cc) 12%,transparent);
+  border:1px solid color-mix(in srgb,var(--cc) 25%,transparent)}
+.wk-dur{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:var(--radius-pill);
+  color:var(--muted);background:var(--surface);border:1px solid var(--border);font-variant-numeric:tabular-nums}
 .wk-span-chip{flex-shrink:0;font-size:11px;font-weight:700;padding:2px 9px;border-radius:var(--radius-pill);
-  color:var(--accent-text);background:var(--accent-soft);white-space:nowrap}
-.wk-edit{position:relative;border:none;background:transparent;color:var(--muted);width:28px;height:28px;border-radius:var(--radius-xs);
-  cursor:pointer;display:grid;place-items:center;flex-shrink:0;opacity:0;transform:scale(.8);
+  color:var(--color-accent-text);background:var(--accent-soft);white-space:nowrap}
+.wk-edit,.wk-del{position:relative;border:none;background:transparent;color:var(--muted);width:30px;height:30px;border-radius:var(--radius-xs);
+  cursor:pointer;display:grid;place-items:center;flex-shrink:0;opacity:0;transform:scale(.85);
   transition:opacity var(--duration-fast),transform var(--duration-fast),color var(--duration-fast),background var(--duration-fast)}
-.wk-edit::after{content:'';position:absolute;inset:-8px;border-radius:var(--radius-sm)}
-.wk-row:hover .wk-edit,.wk-edit:focus-visible{opacity:1;transform:none}
-.wk-edit:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
-.wk-edit:active{transform:scale(.88)!important}
-@media (hover:none){.wk-edit{opacity:.55;transform:none}}
-.wk-del{position:relative;border:none;background:transparent;color:var(--muted);width:28px;height:28px;border-radius:var(--radius-xs);
-  cursor:pointer;display:grid;place-items:center;flex-shrink:0;opacity:0;transform:scale(.8);
-  transition:opacity var(--duration-fast),transform var(--duration-fast),color var(--duration-fast),background var(--duration-fast)}
-/* 44px of finger around the 28px trash, the same expansion the other lists use. */
-.wk-del::after{content:'';position:absolute;inset:-8px;border-radius:var(--radius-sm)}
+.wk-edit::after,.wk-del::after{content:'';position:absolute;inset:-7px;border-radius:var(--radius-sm)}
+.wk-row:hover .wk-edit,.wk-edit:focus-visible,
 .wk-row:hover .wk-del,.wk-del:focus-visible{opacity:1;transform:none}
+.wk-edit:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .wk-del:hover{color:var(--danger);background:color-mix(in srgb,var(--color-danger) 12%,transparent)}
-.wk-del:active{transform:scale(.88)!important}
-@media (hover:none){.wk-del{opacity:.55;transform:none}}
+.wk-edit:active,.wk-del:active{transform:scale(.88)!important}
+@media (hover:none){.wk-edit,.wk-del{opacity:.65;transform:none}}
 .wk-row.removing{transition:opacity var(--duration-move) cubic-bezier(.2,0,0,1),transform var(--duration-move) cubic-bezier(.2,0,0,1),height var(--duration-move) cubic-bezier(.2,0,0,1),padding var(--duration-move) cubic-bezier(.2,0,0,1),margin var(--duration-move) cubic-bezier(.2,0,0,1),border-color var(--duration-fast)!important;opacity:0!important;transform:scale(.94) translateY(-4px)!important;height:0!important;min-height:0!important;padding-block:0!important;margin-block:0!important;border-color:transparent!important;pointer-events:none!important;overflow:hidden!important}
-.wk-empty{list-style:none;text-align:center;padding:18px 12px;color:var(--muted);font-size:12.5px;
-  line-height:1.9;font-weight:400;background:var(--color-bg);border:1px solid var(--color-border);
-  border-radius:var(--radius-sm)}
+.wk-empty{list-style:none;text-align:center;padding:20px 12px;color:var(--muted);font-size:12.5px;
+  line-height:1.9;font-weight:400;background:color-mix(in srgb,var(--color-bg) 70%,transparent);border:1.5px solid var(--border);
+  border-radius:var(--radius-lg)}
 
-/* ── Carrying a row to another day ──
-   The grip is the one thing on a row that drags, and the only thing on the page
-   with `touch-action:none`: the row itself stays exactly as scrollable as it was,
-   so a hand reading further down the day is never ambushed by a lift. The day
-   under the finger is marked in the accent it is about to be dropped into, and
-   the card that follows the finger carries the destination in words, because a
-   thumb covers a card and a day number both. */
+/* ── Carrying a row to another day ── */
 .wk-grip{flex:0 0 auto;display:grid;place-items:center;position:relative;color:var(--muted);
   opacity:.5;cursor:grab;touch-action:none;-webkit-touch-callout:none;
   transition:opacity var(--duration-fast),transform var(--duration-fast),color var(--duration-fast)}
-/* A handle the eye barely sees and the finger still finds. */
-.wk-grip::after{content:'';position:absolute;inset:-5px -6px;border-radius:var(--radius-xs)}
+.wk-grip::after{content:'';position:absolute;inset:-6px;border-radius:var(--radius-xs)}
 .wk-grip:hover{opacity:1;transform:scale(1.18);color:var(--color-accent)}
 .wk-row:hover .wk-grip{opacity:.85}
 html.wk-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 html.wk-dragging .wk-grip{cursor:grabbing}
 .wk-row.dragging{opacity:1!important;box-shadow:var(--shadow-2);z-index:50}
-/* The landing flash is the month's (css/calendar.css); the keyframes stay here
-   because the panel's own rows were the first thing to use them. */
 @keyframes wk-pulse{0%,55%{background:var(--accent-soft)}100%{background:transparent}}
 .wk-ghost{position:fixed;inset-block-start:0;inset-inline-start:0;z-index:99;pointer-events:none;
   display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:min(20rem,80vw);
@@ -146,10 +124,16 @@ html.wk-dragging .wk-grip{cursor:grabbing}
 .wk-ghost-to{flex-basis:100%;font-size:11px;font-weight:600;color:var(--accent)}
 .wk-ghost-to:empty{display:none}
 
-/* ── What the day held ── */
+/* ── What the day held & section headers ── */
 .wk-sec{display:flex;flex-direction:column;gap:9px;border-top:1px solid var(--color-border);padding-top:14px}
 .wk-sec[hidden]{display:none}
-.wk-sec h3{margin:0;font-family:var(--font-ui);font-size:12.5px;font-weight:600;color:var(--muted)}
+.wk-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.wk-sec h3{margin:0;font-family:var(--font-personality);font-size:13.5px;font-weight:700;color:var(--text);
+  display:flex;align-items:center;gap:8px}
+.wk-sec h3::before{content:'';width:12px;height:3.5px;border-radius:var(--radius-pill);background:var(--accent-soft);flex-shrink:0}
+.wk-sec-count{font-family:var(--font-ui);font-size:11px;font-weight:600;padding:1px 8px;border-radius:var(--radius-pill);
+  color:var(--muted);background:var(--bg);font-variant-numeric:tabular-nums}
+.wk-sec-count[hidden]{display:none}
 .wk-chips{display:flex;flex-wrap:wrap;gap:6px}
 .wk-chips[hidden]{display:none}
 .wk-chip{font-size:11.5px;font-weight:600;padding:4px 11px;border-radius:var(--radius-pill);
@@ -158,19 +142,10 @@ html.wk-dragging .wk-grip{cursor:grabbing}
 .wk-act-note[hidden]{display:none}
 
 /* ═══ Timeline and Untimed Sections Grid ═══ */
-.wk-sections-grid{display:flex;flex-direction:column;gap:16px}
-.wk-timeline-sec{display:flex;flex-direction:column;gap:10px}
+.wk-sections-grid{display:flex;flex-direction:column;gap:14px}
+.wk-timeline-sec,.wk-untimed-sec{display:flex;flex-direction:column;gap:9px}
 .wk-timeline{display:flex;flex-direction:column;gap:8px;position:relative}
-.wk-timeline-slot{
-  gap:9px;
-  background:var(--surface);
-  border:1px solid var(--border);
-  border-radius:var(--radius-md);
-  padding:10px 14px;
-  box-shadow:var(--shadow-sm);
-  transition:border-color var(--duration-fast);
-}
-.wk-timeline-slot:hover{border-color:var(--accent)}
+.wk-timeline-slot{background:var(--color-bg)}
 .wk-slot-badge{
   display:inline-flex;
   align-items:center;
@@ -178,45 +153,30 @@ html.wk-dragging .wk-grip{cursor:grabbing}
   background:var(--accent-soft);
   color:var(--color-accent-text);
   font-family:var(--font-ui);
-  font-size:11.5px;
-  font-weight:600;
-  padding:3px 8px;
+  font-size:11px;
+  font-weight:700;
+  padding:2px 8px;
   border-radius:var(--radius-pill);
   flex-shrink:0;
   white-space:nowrap;
+  font-variant-numeric:tabular-nums;
 }
-.wk-timeline-empty{
-  font-size:12.5px;
-  color:var(--muted);
-  background:color-mix(in srgb,var(--surface) 60%,transparent);
-  border:1px dashed var(--border);
-  border-radius:var(--radius-md);
-  padding:12px 14px;
-  text-align:center;
-}
-.wk-untimed-sec{display:flex;flex-direction:column;gap:8px}
 
-/* The panel's inner padding follows the month card's at every width, so the two
-   halves of the spread start their content on the same inset. */
 @media (max-width:400px){
-  .wk-panel{padding:10px}
+  .wk-panel{padding:12px}
   .wk-title{font-size:13px}
 }
 @media (max-width:360px){
-  .wk-panel{padding:9px}
+  .wk-panel{padding:10px}
   .wk-span-picks .sm{max-width:calc(50% - 10px)}
   .wk-span-picks .sm-btn{padding:6px 4px;font-size:11.5px}
 }
 
-/* ── Desktop ──
-   How the panel sits beside the month belongs to the calendar page
-   (css/calendar.css); this is the panel's own furniture, sized for the column
-   it is given. */
 @media (min-width:1024px){
-  .wk-panel{padding:16px}
+  .wk-panel{padding:16px 18px}
 }
 @media (prefers-reduced-motion:reduce){
-  .wk-check,.wk-check svg,.wk-edit,.wk-del,.wk-add,.wk-go,.wk-grip{transition:none}
+  .wk-check,.wk-check svg,.wk-edit,.wk-del,.wk-add,.wk-go,.wk-grip,.wk-row{transition:none}
   .wk-add.shake{animation:none}
   .wk-go:active{transform:none}
 }

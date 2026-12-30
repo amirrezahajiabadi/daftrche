@@ -1,6 +1,6 @@
 {
   "name": "daftarche",
-  "version": "3.5.0",
+  "version": "4.0.0",
   "type": "module",
   "private": true,
   "description": "دفتَرچه — Persian local-first task, focus and reading PWA (no runtime dependencies)",
@@ -8,6 +8,8 @@
     "test": "node --test",
     "serve": "node tools/serve.mjs",
     "test:browser": "node tests/browser/regress.mjs",
+    "test:browser:reader": "node tests/browser/reader.mjs",
+    "test:browser:dom": "node tests/browser/dom-modules.mjs",
     "icons": "node scripts/sync-icons.mjs",
     "icons:check": "node scripts/sync-icons.mjs --check",
     "build:www": "node tools/build-www.mjs",
@@ -18,7 +20,9 @@
     "android:debug": "node scripts/build-apk.mjs --debug",
     "android:release": "node scripts/build-apk.mjs",
     "build:apk": "node scripts/build-apk.mjs",
-    "build:apk:debug": "node scripts/build-apk.mjs --debug"
+    "build:apk:debug": "node scripts/build-apk.mjs --debug",
+    "desktop:dev": "node scripts/build-desktop.mjs dev",
+    "desktop:build": "node scripts/build-desktop.mjs build"
   },
   "engines": {
     "node": ">=20"
@@ -35,6 +39,7 @@
     "@capacitor/filesystem": "^8.1.5",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
-    "@capacitor/status-bar": "^8.0.4"
+    "@capacitor/status-bar": "^8.0.4",
+    "@tauri-apps/cli": "^2.13.1"
   }
 }

@@ -51,10 +51,14 @@
 }
 
 /* ═══ Text size ═══
-   Pages are scaled with `zoom` (see js/textsize.js); the tab bar, dialogs and
+   Pages are scaled slightly down by default (`--page-zoom`) and stepped up
+   from there with `zoom` (see js/textsize.js); the tab bar, dialogs and
    the PDF reader stay at their own size. */
-html[data-text="lg"] .page{zoom:1.12}
-html[data-text="xl"] .page{zoom:1.25}
+:root{--page-zoom:.9}
+.page{zoom:var(--page-zoom)}
+html[data-text="lg"] .page{--page-zoom:1.01}
+html[data-text="xl"] .page{--page-zoom:1.12}
+body.reader-immersive .page{--page-zoom:1}
 
 /* ═══ Backup reminder ═══ */
 .backup-nudge{margin:0 0 14px;padding:14px 16px;border-radius:var(--radius-md);
@@ -184,3 +188,123 @@ html.is-native :is(.cat-chip,.cat-tag,.due-chip,.seg-btn,.stat-range-btn,.settin
    the scroller is room for the strip to exist, and reads as the breathing room a
    row of chips wanted anyway. */
 html.is-native .cats{padding-block:8px}
+
+/* ═══ v4 Pill Roles, Status Micro-Strip & 3-Arc Theme Ring ═══
+   Inspired by hdshy.com's calm tactile chrome, built strictly from Daftarche's
+   semantic tokens and RTL logical properties. */
+.ui-chip-soft,
+.ui-chip-active,
+.ui-pill-cta,
+.ui-pill-dashed{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:40px;
+  padding-inline:14px;
+  border:0;
+  font-family:var(--font-ui);
+  font-size:13px;
+  font-weight:600;
+  line-height:1;
+  white-space:nowrap;
+  cursor:pointer;
+  text-decoration:none;
+  transition:background var(--duration-fast) var(--ease-out),
+             color var(--duration-fast) var(--ease-out),
+             border-color var(--duration-fast) var(--ease-out),
+             transform var(--duration-press) var(--ease-out);
+}
+.ui-chip-soft{
+  border-radius:var(--chip-r);
+  background:var(--chip-bg);
+  color:var(--color-text-primary);
+}
+.ui-chip-soft:hover{background:var(--chip-bg-hover)}
+
+.ui-chip-active{
+  border-radius:var(--chip-r);
+  background:var(--color-text-primary);
+  color:var(--color-bg);
+}
+
+.ui-pill-cta{
+  border-radius:var(--radius-pill);
+  background:var(--color-accent);
+  color:var(--color-text-on-accent);
+  padding-inline:18px;
+}
+.ui-pill-cta:hover{background:var(--color-accent-strong)}
+
+.ui-pill-dashed{
+  border-radius:var(--radius-pill);
+  background:transparent;
+  color:var(--color-text-primary);
+  border:var(--divider-dashed-strong);
+}
+.ui-pill-dashed:hover{
+  background:var(--chip-bg);
+  border-color:var(--color-text-primary);
+}
+
+:is(.ui-chip-soft,.ui-chip-active,.ui-pill-cta,.ui-pill-dashed,.ui-theme-ring):active{
+  transform:scale(var(--press-scale));
+}
+
+/* Live Jalali status micro-strip right beneath the header */
+.ui-status-strip{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  min-height:28px;
+  padding-block:4px;
+  border-block-end:var(--divider-dashed);
+  font-size:12px;
+  color:var(--color-text-muted);
+  font-variant-numeric:tabular-nums;
+}
+.ui-status-dot{
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--color-accent);
+  flex-shrink:0;
+}
+
+/* 3-arc segmented theme ring (light → warm paper → dark) */
+.ui-theme-ring{
+  display:inline-grid;
+  place-items:center;
+  width:40px;
+  height:40px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:var(--color-text-primary);
+  cursor:pointer;
+  transition:background var(--duration-fast) var(--ease-out),
+             transform var(--duration-press) var(--ease-out);
+}
+.ui-theme-ring:hover{background:var(--chip-bg)}
+.ui-theme-ring svg{width:22px;height:22px;display:block}
+.ui-theme-ring [data-arc]{
+  opacity:.24;
+  transition:opacity var(--duration-fast) var(--ease-out);
+}
+html[data-ring-stage="light"] .ui-theme-ring [data-arc="light"],
+html[data-ring-stage="warm"] .ui-theme-ring [data-arc="warm"],
+html[data-ring-stage="dark"] .ui-theme-ring [data-arc="dark"],
+html:not([data-ring-stage]) .ui-theme-ring [data-arc="light"]{
+  opacity:1;
+}
+html[data-mode="dark"]:not([data-ring-stage]) .ui-theme-ring [data-arc="light"]{opacity:.24}
+html[data-mode="dark"]:not([data-ring-stage]) .ui-theme-ring [data-arc="dark"]{opacity:1}
+
+html[data-motion="reduced"] :is(.ui-chip-soft,.ui-chip-active,.ui-pill-cta,.ui-pill-dashed,.ui-theme-ring),
+html[data-motion="reduced"] .ui-theme-ring [data-arc]{transition:none;transform:none}
+@media (prefers-reduced-motion:reduce){
+  :is(.ui-chip-soft,.ui-chip-active,.ui-pill-cta,.ui-pill-dashed,.ui-theme-ring),
+  .ui-theme-ring [data-arc]{transition:none;transform:none}
+}

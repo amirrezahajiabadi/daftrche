@@ -557,8 +557,8 @@ test('settings page dual tabs and themes panel structure', async () => {
 
   const T = await import('../js/theme.js');
   assert.equal(typeof T.unlockedThemesCount, 'function', 'unlockedThemesCount export missing');
-  assert.equal(T.totalThemesCount(), 17, 'totalThemesCount should be 17: the birthday theme is not in the picker');
-  assert.equal(T.unlockedThemesCount(), 7, 'unlockedThemesCount should be 7 by default for a new user');
+  assert.equal(T.totalThemesCount(), 16, 'totalThemesCount should be 16: 6 base themes + 10 world themes (re7-baker, cobalt and sangi are hidden)');
+  assert.equal(T.unlockedThemesCount(), 6, 'unlockedThemesCount should be 6 by default for a new user');
 });
 
 test('all 11 world themes are locked by default in production and fall back safely', async () => {
@@ -568,7 +568,7 @@ test('all 11 world themes are locked by default in production and fall back safe
 
   assert.equal(T.QA_UNLOCK_ALL_THEMES, false, 'QA bypass must be disabled in production');
 
-  const baseThemes = ['daftarche', 'kashi', 'cobalt', 'aurora', 'lajvard', 'graphite', 'nightglass'];
+  const baseThemes = ['daftarche', 'kashi', 'aurora', 'lajvard', 'graphite', 'nightglass'];
   const worldThemes = [
     'daryanavard', 'shabgard', 'tarnama', 'baghche', 'fazanavard',
     'qollenavard', 'kimiyagar', 'negarkhane', 'rasadkhane', 'simorgh', 'tavalod',
@@ -577,13 +577,17 @@ test('all 11 world themes are locked by default in production and fall back safe
   for (const key of baseThemes) {
     assert.equal(T.isThemeUnlocked(key), true, `base theme ${key} should be unlocked`);
   }
+  /* Two base faces were folded into their keener neighbour in phase 2. */
+  for (const key of ['cobalt', 'sangi']) {
+    assert.equal(T.isThemeUnlocked(key), false, `folded base theme ${key} stays hidden`);
+  }
 
   for (const key of worldThemes) {
     assert.equal(T.isThemeUnlocked(key), false, `world theme ${key} should be locked by default`);
   }
 
-  assert.equal(T.unlockedThemesCount(), 7);
-  assert.equal(T.totalThemesCount(), 17);
+  assert.equal(T.unlockedThemesCount(), 6);
+  assert.equal(T.totalThemesCount(), 16);
 
   /* The birthday theme is not a world theme the reader can earn or pick: it is
      hidden from the picker and locked every day that is not the birthday. */
@@ -670,9 +674,15 @@ test('index.html inline boot script safely resolves and falls back across all 11
   }
 
   // Base themes must pass through untouched
-  for (const b of ['daftarche', 'kashi', 'cobalt', 'aurora']) {
+  for (const b of ['daftarche', 'kashi', 'aurora']) {
     const res = runBootScript({ storage: { theme: b } });
     assert.deepEqual(res, { theme: b, mode: 'light' });
+  }
+
+  // Folded daylight faces fall back to «مهتاب» before the first paint
+  for (const b of ['cobalt', 'sangi']) {
+    const res = runBootScript({ storage: { theme: b } });
+    assert.deepEqual(res, { theme: 'daftarche', mode: 'light' }, `${b} should fall back to daftarche`);
   }
   for (const b of ['lajvard', 'graphite', 'nightglass']) {
     const res = runBootScript({ storage: { theme: b } });
@@ -825,19 +835,19 @@ test('theme swatches render lock state, lockedText, lock icons, and live counter
       addEventListener: () => {},
     };
 
-    // Initial state: empty achievements -> 7 themes unlocked
+    // Initial state: empty achievements -> 6 themes unlocked
     S.saveAchv(A.emptyState());
     T.markThemePicker();
-    assert.equal(countEl.textContent, faNum(7));
-    assert.equal(countEl.attrs['aria-label'], `${faNum(7)} تم باز شده از ${faNum(17)}`);
+    assert.equal(countEl.textContent, faNum(6));
+    assert.equal(countEl.attrs['aria-label'], `${faNum(6)} تم باز شده از ${faNum(16)}`);
 
-    // Unlock chain tier 2 (tarnama unlocked) -> 8 themes unlocked
+    // Unlock chain tier 2 (tarnama unlocked) -> 7 themes unlocked
     S.saveAchv(A.normalizeState({ unlocked: { chain: { tier: 2, at: '2026-09-02' } } }));
     T.markThemePicker();
-    assert.equal(countEl.textContent, faNum(8));
-    assert.equal(countEl.attrs['aria-label'], `${faNum(8)} تم باز شده از ${faNum(17)}`);
+    assert.equal(countEl.textContent, faNum(7));
+    assert.equal(countEl.attrs['aria-label'], `${faNum(7)} تم باز شده از ${faNum(16)}`);
 
-    // Unlock pages tier 1 (daryanavard) + night-owl tier 1 (shabgard) -> 10 themes unlocked
+    // Unlock pages tier 1 (daryanavard) + night-owl tier 1 (shabgard) -> 9 themes unlocked
     S.saveAchv(A.normalizeState({
       unlocked: {
         chain: { tier: 2, at: '2026-09-02' },
@@ -846,10 +856,78 @@ test('theme swatches render lock state, lockedText, lock icons, and live counter
       },
     }));
     T.markThemePicker();
-    assert.equal(countEl.textContent, faNum(10));
-    assert.equal(countEl.attrs['aria-label'], `${faNum(10)} تم باز شده از ${faNum(17)}`);
+    assert.equal(countEl.textContent, faNum(9));
+    assert.equal(countEl.attrs['aria-label'], `${faNum(9)} تم باز شده از ${faNum(16)}`);
   } finally {
     globalThis.document = origDoc;
     S.saveAchv(A.emptyState());
+  }
+});
+
+test('swatchRow marks odd trailing swatches per group & mode as swatch-wide without grid holes', async () => {
+  const { swatchRow } = await import('../js/chipgroup.js');
+  const { PICKER_THEMES } = await import('../js/constants.js');
+  let html = '';
+  const host = {
+    dataset: {},
+    classList: { add() {} },
+    set innerHTML(v) { html = v; },
+    get innerHTML() { return html; },
+    addEventListener() {},
+    querySelectorAll: () => [],
+  };
+  swatchRow(host, PICKER_THEMES.map((t, idx) => ({
+    ...t,
+    groupTitle: idx === 0 ? 'base' : (t.family === 'world' && PICKER_THEMES[idx - 1]?.family !== 'world' ? 'world' : ''),
+  })), { group: 'theme', onPick: () => {} });
+
+  // Light base has 3 themes (cobalt and sangi are hidden) -> odd -> aurora IS wide
+  assert.match(html, /class="swatch swatch-wide"[^>]*data-key="aurora"/);
+  assert.doesNotMatch(html, /data-key="cobalt"/);
+  assert.doesNotMatch(html, /data-key="sangi"/);
+  // Dark base has 3 themes (re7-baker is hidden) -> odd -> nightglass is wide
+  assert.match(html, /class="swatch swatch-wide"[^>]*data-key="nightglass"/);
+  assert.doesNotMatch(html, /data-key="re7-baker"/);
+  // Light worlds (5) -> qollenavard IS wide; Dark worlds (5) -> simorgh IS wide
+  assert.match(html, /class="swatch swatch-wide"[^>]*data-key="qollenavard"/);
+  assert.match(html, /class="swatch swatch-wide"[^>]*data-key="simorgh"/);
+});
+
+test('v4 theme ring cycles cleanly through light, warm paper, and dark stages', async () => {
+  const { themeRingStage, cycleThemeRing } = await import('../js/theme.js');
+  assert.equal(themeRingStage('daftarche'), 'light');
+  assert.equal(themeRingStage('kashi'), 'warm');
+  assert.equal(themeRingStage('lajvard'), 'dark');
+  assert.equal(themeRingStage('graphite'), 'dark');
+
+  const rootEl = { dataset: { theme: 'daftarche', mode: 'light' }, style: { setProperty() {} } };
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+  try {
+    globalThis.document = { documentElement: rootEl, querySelector: () => null, querySelectorAll: () => [] };
+    globalThis.window = { dispatchEvent() {}, matchMedia: () => ({ matches: false }) };
+    cycleThemeRing();
+    assert.equal(rootEl.dataset.theme, 'kashi');
+    assert.equal(rootEl.dataset.ringStage, 'warm');
+    cycleThemeRing();
+    assert.equal(rootEl.dataset.mode, 'dark');
+    assert.equal(rootEl.dataset.ringStage, 'dark');
+    cycleThemeRing();
+    assert.equal(rootEl.dataset.theme, 'daftarche');
+    assert.equal(rootEl.dataset.ringStage, 'light');
+  } finally {
+    globalThis.document = origDoc;
+    globalThis.window = origWin;
+  }
+});
+
+test('v4 surface planes, dashed dividers, and pill roles exist in CSS tokens', () => {
+  const base = read('css/base.css');
+  const states = read('css/states.css');
+  for (const tok of ['--surface-sidebar', '--surface-canvas', '--surface-elevated', '--surface-overlay', '--divider-dashed', '--chip-r', '--sheet-radius']) {
+    assert.match(base, new RegExp(`${tok}\\s*:`), `missing token ${tok} in css/base.css`);
+  }
+  for (const cls of ['.ui-chip-soft', '.ui-chip-active', '.ui-pill-cta', '.ui-pill-dashed', '.ui-status-strip', '.ui-theme-ring']) {
+    assert.match(states, new RegExp(`\\${cls}\\b`), `missing class ${cls} in css/states.css`);
   }
 });

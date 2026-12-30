@@ -139,7 +139,9 @@ function tick(force = false) {
   flush();
 
   renderSummary();
-  if ($('#page-achv')?.classList.contains('active')) renderAchievements();
+  /* The badges are a section of the profile now, so they redraw whenever that
+     page is the one on screen — there is no page of their own to watch. */
+  if ($('#page-profile')?.classList.contains('active')) renderAchievements();
 }
 
 /* The one door the rest of the app uses (js/profile.js). Idempotent. */
@@ -166,41 +168,28 @@ const leftText = r => r.nextGoal === null ? 'کامل' : `${faNum(r.value)} از
 function renderSummary() {
   const host = $('#achvSummary');
   if (!host || !res) return;
-  const near = nearest(res.rows, 3);
   /* The arc counts badges, because the number in the middle of it is the badge
      count. Showing a rung percentage around a badge count would be two answers
      to one question — the rungs keep their own line right below. */
   const pct = res.total ? Math.round((res.earned / res.total) * 100) : 0;
-  const sig = [res.earned, res.total, res.steps, res.rank.index, res.rank.pct.toFixed(2), pct,
-    near.map(n => `${n.a.id}${n.tier}${Math.round(n.pct * 100)}`).join(',')].join('|');
+  const sig = [res.earned, res.total, res.steps, res.totalSteps, pct].join('|');
   if (host.dataset.sig === sig) return;
   host.dataset.sig = sig;
 
-  const head = $('#achvHeadHint');
-  if (head) head.textContent = `${faNum(res.earned)} از ${faNum(res.total)} نشان`;
-
-  const minis = near.map(r => `
-    <li class="achv-mini">
-      <span class="achv-mini-top"><b>${esc(r.a.title)}</b><small>${esc(leftText(r))}</small></span>
-      ${rowProgress(r)}
-    </li>`).join('');
-
+  /* A strip, not a second card: the rank card below already says the rank, the
+     score and the way up, and «نزدیک‌ترین‌ها» already carries the three nearest
+     badges with their progress. Repeating either here made the merged profile
+     say the same thing twice. */
   host.innerHTML = `
     <div class="achv-sum-head">
-      <div class="ring-wrap achv-ring" style="--pct:${pct}" role="img" aria-label="${pct}٪ از پله‌های نشان‌ها">
+      <div class="ring-wrap achv-ring" style="--pct:${pct}" role="img" aria-label="${pct}٪ از نشان‌ها">
         <div class="ring-inner"><div class="ring-text"><span>${faNum(res.earned)}</span></div></div>
       </div>
       <div class="achv-sum-text">
-        <strong>رتبهٔ ${esc(res.rank.name)}</strong>
-        <span>${faNum(res.earned)} از ${faNum(res.total)} نشان</span>
+        <strong>${faNum(res.earned)} از ${faNum(res.total)} نشان</strong>
         <span>${faNum(res.steps)} پله از ${faNum(res.totalSteps)} پله</span>
-        <span class="achv-sum-score"><b>${faNum(res.score)}</b> امتیاز</span>
       </div>
-    </div>
-    ${near.length ? `<ul class="achv-minis">${minis}</ul>` : ''}`;
-
-  const openBtn = $('#openAchvBtn');
-  if (openBtn) openBtn.hidden = false;
+    </div>`;
 }
 
 /* ═══ Page ═══ */
@@ -209,7 +198,7 @@ function tabButtons() {
   return items.map(f => {
     const on = f.key === tab;
     const count = f.key === 'all' ? res.rows.length : res.rows.filter(r => r.a.family === f.key).length;
-    return `<button type="button" class="achv-tab${on ? ' sel' : ''}" role="tab" aria-selected="${on}" data-key="${f.key}">` +
+    return `<button type="button" class="achv-tab${on ? ' sel' : ''}" role="tab" aria-selected="${on}" tabindex="${on ? '0' : '-1'}" aria-controls="achvList" data-key="${f.key}">` +
       `${f.label}<small>${faNum(count)}</small></button>`;
   }).join('');
 }
@@ -226,7 +215,7 @@ function itemHtml(r) {
       `<span class="achv-item-top"><b>${esc(a.title)}</b>` +
       `<span class="achv-kind k-${a.kind}">${KIND_LABEL[a.kind]}</span></span>` +
       (locked ? `<span class="achv-how">${esc(a.how)}</span>` : '') +
-      rewardsOf(a).map(reward => `<span class="achv-how">پاداش: ${esc(reward.kind === 'theme' ? 'تم' : 'ویژگی')} «${esc(reward.label)}»</span>`).join('') +
+      rewardsOf(a).map(reward => `<span class="achv-reward-pill">پاداش: ${esc(reward.kind === 'theme' ? 'تم' : 'ویژگی')} «${esc(reward.label)}»</span>`).join('') +
       `<span class="achv-item-foot">${pips(r.tier, a.tiers.length)}${rowProgress(r)}` +
       `<small>${locked ? `${faNum(r.value)} از ${faNum(r.nextGoal)}` : esc(leftText(r))}</small></span>` +
     `</span></button>`;
@@ -271,7 +260,6 @@ const monthLabel = key => {
 export function renderAchievements() {
   if (!res) tick();
   if (!res) return;
-  const page = $('#page-achv');
 
   const sub = $('#achvSub');
   if (sub) sub.textContent = `${faNum(res.earned)} از ${faNum(res.total)} نشان · ${faNum(res.steps)} پله`;
@@ -287,8 +275,8 @@ export function renderAchievements() {
       <span class="achv-track tall" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(res.rank.pct * 100)}" aria-label="امتیاز تا رتبهٔ بعد">
         <i class="achv-fill" style="width:${Math.round(res.rank.pct * 100)}%"></i>
       </span>
-      <p class="achv-rank-next">${res.rank.next ? `${faNum(res.rank.left)} امتیاز تا «${esc(res.rank.next.name)}»` : 'بالاترین رتبه را داری'}</p>
-      ${res.rank.next ? `<details class="achv-how-score"><summary>امتیاز از کجا می‌آید؟</summary><ul>` +
+      <p class="achv-rank-next">${res.rank.next ? `${faNum(res.rank.left)} امتیاز تا «${esc(res.rank.next.name)}»` : 'بالاترین رتبه رو داری'}</p>
+      ${res.rank.next ? `<details class="achv-how-score"><summary>امتیاز از کجا میاد؟</summary><ul>` +
         res.parts.map(p => `<li><span>${esc(p.label)}</span><b>${faNum(p.value)}</b><i>×${faNum(p.weight)}</i><em>${faNum(p.points)}</em></li>`).join('') +
         `</ul></details>` : ''}`;
   }
@@ -300,7 +288,7 @@ export function renderAchievements() {
   const nearHost = $('#achvNear');
   if (nearHost) {
     nearHost.innerHTML = near.length
-      ? `<div class="stat-sec-head"><strong>نزدیک‌ترین‌ها</strong><span>چیزی نمانده</span></div>` +
+      ? `<div class="stat-sec-head"><strong>نزدیک‌ترین‌ها</strong><span>چیزی نمونده</span></div>` +
         `<div class="achv-near">` + near.map(r => `
           <button type="button" class="achv-near-card" data-id="${r.a.id}" aria-haspopup="dialog">
             <span class="achv-medal" aria-hidden="true">${iconOf(r.a.icon)}</span>
@@ -328,7 +316,7 @@ function rewardHtml(reward, unlocked) {
   return `<div class="reward-card" data-reward-state="${unlocked ? 'unlocked' : 'locked'}">` +
     `<span class="reward-card-icon" aria-hidden="true">${iconOf(unlocked ? 'check' : 'layers')}</span>` +
     `<span class="reward-card-copy"><b>${esc(reward.kind === 'theme' ? 'تم' : 'ویژگی')} «${esc(reward.label)}»</b>` +
-    `<small>${esc(unlocked ? (reward.unlockText || 'پاداشت باز شد!') : 'با گرفتن این نشان باز می‌شود')}</small></span>` +
+    `<small>${esc(unlocked ? (reward.unlockText || 'پاداشت باز شد!') : 'با گرفتن این نشان باز می‌شه')}</small></span>` +
     `<span class="reward-card-status">${unlocked ? 'باز شد' : 'قفل'}</span></div>`;
 }
 
@@ -345,13 +333,13 @@ function openDetail(id) {
       `<span>${TIER_NAMES[i]}</span><b>${faNum(goal)} ${esc(a.unit)}</b></li>`;
   }).join('');
   const when = r.at ? `باز شد در ${formatJalaliDate(new Date(r.at + 'T00:00:00'))}`
-    : r.open ? 'قبل از اینکه این صفحه ساخته شود بازش کرده بودی' : '';
+    : r.open ? 'قبل از ساخته شدن این صفحه بازش کرده بودی' : '';
   body.innerHTML = `
     <span class="achv-detail-medal" aria-hidden="true">${iconOf(a.icon)}</span>
     <h2>${esc(a.title)}</h2>
     <p class="achv-detail-kind">${esc(family ? family.label : '')} · ${KIND_LABEL[a.kind]}</p>
     <ul class="achv-ladder">${rungs}</ul>
-    ${r.nextGoal === null ? '<p class="achv-detail-done">همهٔ پله‌های این نشان بالا رفته.</p>' : `<p class="achv-detail-how">${esc(a.how)} — ${esc(leftText(r))}</p>`}
+    ${r.nextGoal === null ? '<p class="achv-detail-done">همهٔ پله‌های این نشان رو بالا رفتی!</p>' : `<p class="achv-detail-how">${esc(a.how)} — ${esc(leftText(r))}</p>`}
     ${when ? `<p class="achv-detail-at">${esc(when)}</p>` : ''}
     ${rewardsOf(a).map(reward => rewardHtml(reward, rewardsOf(a, r.tier).includes(reward))).join('')}
     <span class="achv-detail-char" aria-hidden="true">${qorqoriMarkup(r.tier ? 'proud' : 'thinking')}</span>
@@ -425,6 +413,8 @@ function showSheet(item) {
   $('#achvUnlockOk')?.addEventListener('click', () => { overlay.hidden = true; });
   $('#achvUnlockMore')?.addEventListener('click', () => {
     overlay.hidden = true;
+    /* «achv» is an alias of the profile now; js/app.js lands there and scrolls
+       to the badge section. */
     window.dispatchEvent(new CustomEvent('navigate', { detail: 'achv' }));
   });
 }
@@ -468,7 +458,6 @@ function flush() {
 
 /* ═══ Wiring ═══ */
 export function initAchievements() {
-  $('#openAchvBtn')?.addEventListener('click', () => window.dispatchEvent(new CustomEvent('navigate', { detail: 'achv' })));
   $('#achvDetailOverlay')?.addEventListener('click', e => {
     if (e.target === e.currentTarget) e.currentTarget.hidden = true;
   });
@@ -488,11 +477,30 @@ export function initAchievements() {
       if (b) openDetail(b.dataset.id);
     });
   });
-  $('#achvTabs')?.addEventListener('click', e => {
+  const achvTabs = $('#achvTabs');
+  achvTabs?.addEventListener('click', e => {
     const b = e.target.closest('.achv-tab');
     if (!b || b.dataset.key === tab) return;
     tab = b.dataset.key;
     renderAchievements();
+  });
+  achvTabs?.addEventListener('keydown', e => {
+    const btns = Array.from(achvTabs.querySelectorAll('.achv-tab'));
+    if (!btns.length) return;
+    let nextIdx = -1;
+    const curIdx = btns.findIndex(b => b.dataset.key === tab);
+    if (e.key === 'ArrowLeft') nextIdx = (curIdx + 1 + btns.length) % btns.length;
+    else if (e.key === 'ArrowRight') nextIdx = (curIdx - 1 + btns.length) % btns.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = btns.length - 1;
+    if (nextIdx < 0) return;
+    e.preventDefault();
+    const nextKey = btns[nextIdx].dataset.key;
+    if (nextKey !== tab) {
+      tab = nextKey;
+      renderAchievements();
+    }
+    achvTabs.querySelector(`.achv-tab[data-key="${nextKey}"]`)?.focus();
   });
 
   /* The freeze switch: a setting with consequences, so it says out loud what it
@@ -507,10 +515,15 @@ export function initAchievements() {
     const txt = $('#profFreezeText');
     if (txt) txt.textContent = on ? 'روشن' : 'خاموش';
   };
-  btn?.addEventListener('click', () => {
+  btn?.addEventListener('click', e => {
+    e.stopPropagation();
     saveFreeze(!loadFreeze());
     paint();
     tick(true);
+  });
+  btn?.closest('.settings-row')?.addEventListener('click', e => {
+    if (e.target.closest('#profFreezeBtn')) return;
+    btn.click();
   });
   paint();
 
@@ -525,7 +538,7 @@ export function initAchievements() {
 
   subscribe(() => tick());
   const needsBaseline = !loadAchv()?.baselineAt;
-  const isAchvOrProfileActive = $('#page-achv')?.classList.contains('active') || $('#page-profile')?.classList.contains('active');
+  const isAchvOrProfileActive = $('#page-profile')?.classList.contains('active');
   if (needsBaseline || isAchvOrProfileActive) {
     tick(true);
   }

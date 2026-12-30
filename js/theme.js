@@ -25,17 +25,21 @@
 import { $, faNum } from './utils.js';
 import { loadTheme, saveTheme, loadThemeModes, saveThemeModes, loadAchv, loadThemeAuto, saveThemeAuto, loadBirthday, loadBirthdayThemeOff, saveBirthdayThemeOff } from './store.js';
 import {
-  THEMES, PICKER_THEMES, FUN_THEMES, THEME_MODES, DEFAULT_THEME, NIGHT_THEME,
+  THEMES, PICKER_THEMES, THEME_MODES, DEFAULT_THEME, NIGHT_THEME,
   normalizeTheme, modeOf, themesOfMode, themeByKey,
 } from './constants.js';
 import { modeSwitch, swatchRow } from './chipgroup.js';
 import { hasReward, normalizeState, rewardFor, rewardRequirements } from './achievements.js';
 import { birthdayKey, birthdayStamp, normalizeBirthday, applyBirthdayDay } from './birthday.js';
-import { syncSystemBars } from './native.js';
+import { isNative, syncSystemBars } from './native.js';
+
+export const isFunWorldsVisible = () => false;
 
 let modeControl = { mark() {} };
 let swatchControl = { mark() {}, setMode() {} };
-let funSwatchControl = { mark() {}, setMode() {} };
+/* The lab swatches are built on first open: the worlds sit behind a closed
+   «آزمایشگاه» section and cost nothing until the reader chooses to look. */
+let labControl = null;
 
 const root = () => document.documentElement;
 
@@ -68,6 +72,7 @@ export const isThemeUnlocked = (key, { ignoreQaBypass = false } = {}) => {
   if (!normalized) return false;
   const meta = themeByKey(normalized);
   if (meta?.hidden && normalized !== 'tavalod') return false;
+  if (meta?.family === 'fun' && !isFunWorldsVisible()) return false;
   if (QA_UNLOCK_ALL_THEMES && !ignoreQaBypass) return true;
   if (normalized === 'tavalod') {
     /* Not a theme to choose and not one to earn: it is worn for the birthday
@@ -132,7 +137,8 @@ export function syncThemeColor() {
 /* The switch in the header flips to the other half of the table; its label says
    what the tap will do, so one tap never has to be tried to be understood. */
 function syncThemeButtons() {
-  const next = currentMode() === 'dark' ? 'تم روشن' : 'تم تیره';
+  const stage = themeRingStage();
+  const next = stage === 'light' ? 'کاغذ گرم (فیروزه)' : stage === 'warm' ? 'تم تیره' : 'تم روشن';
   document.querySelectorAll('.theme-btn').forEach(btn => {
     btn.setAttribute('aria-label', next);
     btn.setAttribute('title', next);
@@ -142,11 +148,22 @@ function syncThemeButtons() {
 export function markThemePicker() {
   const theme = currentTheme();
   const mode = currentMode();
+  if (root()?.dataset) root().dataset.ringStage = themeRingStage(theme);
   modeControl.mark(mode);
   swatchControl.setMode(mode);
   swatchControl.mark(theme);
-  funSwatchControl.mark(theme);
+  if (labControl) {
+    labControl.setMode(mode);
+    labControl.mark(theme);
+  }
   syncThemeButtons();
+  const activeBadge = $('#activeThemeBadge');
+  if (activeBadge) {
+    const meta = themeByKey(theme);
+    const label = meta?.label || '';
+    activeBadge.hidden = !label;
+    activeBadge.textContent = label ? (theme === 'tavalod' ? `تم ویژه: ${label}` : label) : '';
+  }
   const countEl = $('#settingsThemeCount');
   if (countEl) {
     const unlocked = unlockedThemesCount();
@@ -182,6 +199,7 @@ export function applyTheme(key, { remember = true, dismissBirthday = true } = {}
   const meta = themeByKey(next);
   root().dataset.theme = next;
   root().dataset.mode = mode;
+  root().dataset.ringStage = themeRingStage(next);
   if (meta && (meta.family === 'world' || meta.family === 'fun')) {
     root().dataset.world = next;
   } else {
@@ -235,6 +253,30 @@ export const toggleTheme = () => {
   applyTheme(currentMode() === 'dark' ? themeForMode('light') : themeForMode('dark'));
 };
 
+/* ── 3-state Theme Ring (light → warm paper → dark) ──
+   Inspired by hdshy.com's 3-arc ring control: cycles cleanly through crisp
+   daylight («مهتاب»), warm ivory paper («فیروزه») and the dark theme the
+   reader last chose in that half (default «نیمه‌شب»). */
+export const THEME_RING_ORDER = Object.freeze(['daftarche', 'kashi', 'dark']);
+
+export function themeRingStage(themeKey = currentTheme()) {
+  const key = normalizeTheme(themeKey) || currentTheme();
+  if (modeOf(key) === 'dark') return 'dark';
+  if (key === 'kashi') return 'warm';
+  return 'light';
+}
+
+export function cycleThemeRing() {
+  if (isAutoTheme()) {
+    saveThemeAuto(false);
+    window.dispatchEvent(new CustomEvent('theme-auto-changed', { detail: false }));
+  }
+  const stage = themeRingStage();
+  if (stage === 'light') return applyTheme('kashi');
+  if (stage === 'warm') return applyTheme(themeForMode('dark'));
+  return applyTheme('daftarche');
+}
+
 export const unlockedThemesCount = () => PICKER_THEMES.filter(t => isThemeUnlocked(t.key)).length;
 export const totalThemesCount = () => PICKER_THEMES.length;
 
@@ -277,41 +319,49 @@ export function initTheme() {
   };
   /* PICKER_THEMES, not THEMES: the birthday theme is a key js/birthday.js puts on
      by itself, and offering it here would be offering it on the wrong day. */
-  swatchControl = swatchRow($('#themeSwatches'), PICKER_THEMES.map((theme, idx) => {
+  const swatchItem = theme => {
     const reward = rewardFor('theme', theme.key);
     const condition = reward ? rewardRequirements(reward.id).map(({ achievement }) =>
       `نشان «${achievement.title}»`).join(' یا ') : '';
-    let groupTitle = '';
-    let groupSub = '';
-    if (idx === 0) {
-      groupTitle = 'تم‌های پایه';
-    } else if (theme.family === 'world' && PICKER_THEMES[idx - 1]?.family !== 'world') {
-      groupTitle = 'دنیاهای ویژه (با نشان‌ها باز می‌شوند)';
-      groupSub = 'هر دنیا یک کارت تعاملی به صفحهٔ امروز اضافه می‌کند';
-    }
     return {
       ...theme, rewardId: reward?.id,
       locked: !isThemeUnlocked(theme.key),
       lockText: reward?.lockedText,
       lockCondition: condition ? `شرط باز شدن: ${condition}` : '',
-      groupTitle, groupSub,
     };
-  }), {
-    group: 'theme',
-    onPick: pickTheme,
-    isLocked: key => !isThemeUnlocked(key),
-  });
+  };
+  const baseThemes = PICKER_THEMES.filter(t => t.family !== 'world');
+  const worldThemes = PICKER_THEMES.filter(t => t.family === 'world');
+  const pickerOpts = { group: 'theme', onPick: pickTheme, isLocked: key => !isThemeUnlocked(key) };
+  swatchControl = swatchRow($('#themeSwatches'), baseThemes.map((theme, idx) => ({
+    ...swatchItem(theme),
+    groupTitle: idx === 0 ? 'تم‌های پایه' : '',
+  })), pickerOpts);
 
-  funSwatchControl = swatchRow($('#funWorldSwatches'), FUN_THEMES.map((theme, idx) => ({
-    ...theme,
-    locked: false,
-    groupTitle: idx === 0 ? 'دنیاهای سینمایی و گیم' : '',
-    groupSub: idx === 0 ? 'تجربه‌های اتمسفریک و تعاملی — همیشه باز و مستقل از نشان‌ها' : '',
-  })), {
-    group: 'theme-fun',
-    onPick: pickTheme,
-    isLocked: () => false,
-  });
+  /* The worlds live in the «آزمایشگاه» details. The rows are built when it opens
+     for the first time, so the main picker stays short and the lab costs nothing
+     until the reader asks for it. */
+  const lab = $('#worldsLab');
+  const buildLab = () => {
+    if (labControl) return;
+    const host = $('#labSwatches');
+    if (!host) return;
+    labControl = swatchRow(host, worldThemes.map(swatchItem), pickerOpts);
+    labControl.setMode(currentMode());
+    labControl.mark(currentTheme());
+  };
+  if (lab) {
+    if (lab.open || worldThemes.some(t => t.key === currentTheme())) {
+      lab.open = true;
+      buildLab();
+    }
+    lab.addEventListener('toggle', () => {
+      if (!lab.open) return;
+      buildLab();
+      labControl?.setMode(currentMode());
+      labControl?.mark(currentTheme());
+    });
+  }
 
   // Sanitize stored theme & remembered modes if they contain locked worlds
   const modes = loadThemeModes();
@@ -369,5 +419,5 @@ export function initTheme() {
 
   markThemePicker();
 
-  document.querySelectorAll('.theme-btn').forEach(btn => { btn.onclick = toggleTheme; });
+  document.querySelectorAll('.theme-btn').forEach(btn => { btn.onclick = cycleThemeRing; });
 }

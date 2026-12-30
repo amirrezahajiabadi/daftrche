@@ -11,7 +11,7 @@
 
 import { loadFocusHistory, saveFocusHistory } from './store.js';
 import { invalidateDayCache } from './daycache.js';
-import { startOfToday } from './utils.js';
+import { startOfToday, dayKey } from './utils.js';
 import { LIB_ICONS } from './constants.js';
 import { formatJalaliDate } from './jalali.js';
 
@@ -88,7 +88,7 @@ export function addSessionToHistory(session) {
   if (!record) return loadFocusHistory().map(normalizeHistoryRecord).filter(Boolean);
   const next = mergeHistory(loadFocusHistory(), record);
   saveFocusHistory(next);
-  invalidateDayCache();
+  invalidateDayCache(dayKey(new Date(record.startedAt)));
   return next;
 }
 
