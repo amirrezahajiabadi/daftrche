@@ -178,9 +178,52 @@ function initNavigation() {
      trail that is already correct, and nothing has to be reconstructed. */
   let trail = [startPage()];
 
+  /* Workspace overlay panels (Inbox/Upcoming, Project Hub, Page Editor) sit
+     over the active page without pushing a history page. Keep one single
+     source of truth for closing them and keeping nav highlights exclusive. */
+  const isWorkspacePanelOpen = () => {
+    const b = document.body?.classList;
+    return Boolean(b && (b.contains('task-view-open') || b.contains('project-hub-open') || b.contains('page-editor-open')));
+  };
+  const closeWorkspaceOverlays = () => {
+    const wasOpen = isWorkspacePanelOpen() || document.body?.classList.contains('task-inspector-open');
+    window.dispatchEvent(new CustomEvent('close-workspace-panels'));
+    return wasOpen;
+  };
+  const syncNavActive = page => {
+    const panelOpen = isWorkspacePanelOpen();
+    document.querySelectorAll('.bottom-nav .nav-tab, .side-rail .nav-tab').forEach(t => {
+      if (t.dataset.page === 'more') { t.classList.remove('active'); t.removeAttribute('aria-current'); return; }
+      const active = !panelOpen && t.dataset.page === page;
+      t.classList.toggle('active', active);
+      if (active) t.setAttribute('aria-current', 'page');
+      else t.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('#moreList .more-item').forEach(t => {
+      const active = !panelOpen && t.dataset.page === page;
+      if (active) t.setAttribute('aria-current', 'page');
+      else t.removeAttribute('aria-current');
+    });
+    const isMore = !panelOpen && MORE_PAGES.includes(page);
+    const moreBox = $('#sideRailMoreBox');
+    const moreToggle = $('#sideRailMoreToggle');
+    if (moreBox && moreToggle) {
+      if (isMore && !moreBox.classList.contains('is-expanded')) {
+        moreBox.classList.add('is-expanded');
+        moreToggle.setAttribute('aria-expanded', 'true');
+      }
+      moreToggle.classList.toggle('active', isMore && !moreBox.classList.contains('is-expanded'));
+    }
+    scheduleGlider();
+  };
+  window.addEventListener('workspace-panel-state', () => {
+    syncNavActive(trail[trail.length - 1]);
+  });
+
   /* Painting one page — no history, no bookkeeping, just the screen. */
   const reflect = page => {
     if (page === 'week') page = 'calendar';
+    closeWorkspaceOverlays();
     /* The page arrives from the side the move points to. Between the four bar
        homes the bar has an order, so a step toward the next tab brings the page
        in from that direction and a step back reverses it — the screen answers
@@ -192,32 +235,7 @@ function initNavigation() {
     document.querySelectorAll('.page').forEach(p => { p.classList.remove('active'); delete p.dataset.enter; });
     const pg = $(`#page-${page}`);
     if (pg) { if (enter) pg.dataset.enter = enter; pg.classList.add('active'); }
-    document.querySelectorAll('.bottom-nav .nav-tab, .side-rail .nav-tab').forEach(t => {
-      /* The more button is never the current page: it opens a sheet, and its
-         own five destinations set aria-current on the sheet's rows instead. */
-      if (t.dataset.page === 'more') { t.classList.remove('active'); t.removeAttribute('aria-current'); return; }
-      const active = t.dataset.page === page;
-      t.classList.toggle('active', active);
-      if (active) t.setAttribute('aria-current', 'page');
-      else t.removeAttribute('aria-current');
-    });
-    /* The sheet rows are the second layer of the same navigation, so they carry
-       the same current-page marker as the tabs and rail items. */
-    document.querySelectorAll('#moreList .more-item').forEach(t => {
-      const active = t.dataset.page === page;
-      if (active) t.setAttribute('aria-current', 'page');
-      else t.removeAttribute('aria-current');
-    });
-    const isMore = MORE_PAGES.includes(page);
-    const moreBox = $('#sideRailMoreBox');
-    const moreToggle = $('#sideRailMoreToggle');
-    if (moreBox && moreToggle) {
-      if (isMore && !moreBox.classList.contains('is-expanded')) {
-        moreBox.classList.add('is-expanded');
-        moreToggle.setAttribute('aria-expanded', 'true');
-      }
-      moreToggle.classList.toggle('active', isMore && !moreBox.classList.contains('is-expanded'));
-    }
+    syncNavActive(page);
     /* A page switch lands at the top of the new page immediately.
        Scrolling there smoothly fought the incoming page's own entrance
        animation, and on a long list it turned one tap into a second of travel.
@@ -243,7 +261,15 @@ function initNavigation() {
   /* A step the reader took: one more entry on the trail. */
   const go = page => {
     const target = PAGE_ALIASES[page] || page;
-    if (!target || target === trail[trail.length - 1] || !$(`#page-${target}`)) return;
+    if (!target || !$(`#page-${target}`)) return;
+    const closedPanel = closeWorkspaceOverlays();
+    if (target === trail[trail.length - 1]) {
+      if (closedPanel) {
+        syncNavActive(target);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+      return;
+    }
     trail = [...trail, target];
     history.pushState({ page: target, trail }, '', '#' + target);
     reflect(target);
@@ -317,7 +343,7 @@ function initNavigation() {
     const tab = e.target.closest('.nav-tab');
     if (!tab) return;
     if (tab.dataset.page === 'more') { openMore(); return; }
-    if (tab.classList.contains('active')) return;
+    if (tab.classList.contains('active') && !isWorkspacePanelOpen()) return;
     go(tab.dataset.page);
   });
 
@@ -333,12 +359,13 @@ function initNavigation() {
     moreSheet.hidden = false;
     moreBtn?.setAttribute('aria-expanded', 'true');
   };
-  const closeMore = () => {
+  const closeMore = (restoreFocus = true) => {
     if (!moreSheet || moreSheet.hidden) return;
     moreSheet.hidden = true;
     moreBtn?.setAttribute('aria-expanded', 'false');
-    moreBtn?.focus({ preventScroll: true });
+    if (restoreFocus) moreBtn?.focus({ preventScroll: true });
   };
+  window.addEventListener('close-more-sheet', () => closeMore(false));
   if (moreSheet) {
     $('#moreClose')?.addEventListener('click', closeMore);
     $('#moreSearchBtn')?.addEventListener('click', () => {
@@ -391,7 +418,8 @@ function initNavigation() {
   if (sideRail) {
     sideRail.addEventListener('click', e => {
       const tab = e.target.closest('.nav-tab');
-      if (!tab || tab.classList.contains('active')) return;
+      if (!tab) return;
+      if (tab.classList.contains('active') && !isWorkspacePanelOpen()) return;
       go(tab.dataset.page);
     });
     const moreToggle = $('#sideRailMoreToggle');
@@ -539,6 +567,13 @@ function initNavigation() {
       history.pushState({ page: cur, trail }, '', '#' + cur);
       return;
     }
+    if (isWorkspacePanelOpen()) {
+      closeWorkspaceOverlays();
+      const cur = trail[trail.length - 1];
+      syncNavActive(cur);
+      history.pushState({ page: cur, trail }, '', '#' + cur);
+      return;
+    }
     const st = e.state;
     if (st && st.page && $(`#page-${st.page}`)) {
       trail = Array.isArray(st.trail) && st.trail.length ? st.trail : [st.page];
@@ -592,8 +627,11 @@ function initSwipeNavigation(curPage, go) {
     + '[contenteditable], [data-no-swipe], .task, .tasks, .wk-row, [draggable="true"]';
   let drag = null;
 
-  const overlayOpen = () =>
-    !!document.querySelector('.overlay:not([hidden]), .sheet:not([hidden])');
+  const overlayOpen = () => {
+    const b = document.body?.classList;
+    return !!document.querySelector('.overlay:not([hidden]), .sheet:not([hidden])') ||
+      Boolean(b && (b.contains('task-view-open') || b.contains('project-hub-open') || b.contains('page-editor-open') || b.contains('task-inspector-open')));
+  };
 
   /* Which neighbour a drag toward dx leads to, or -1 at either end of the bar.
      In RTL the next page lives to the left, so there the drag runs the other

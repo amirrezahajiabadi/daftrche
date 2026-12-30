@@ -192,8 +192,7 @@ function makeNavItemButton(proj, { isChild = false, isArchived = false } = {}) {
     'data-project-id': proj.id,
     'aria-current': isActive ? 'page' : null,
     onclick: () => {
-      const more = $('#moreSheet');
-      if (more && !more.hidden) more.hidden = true;
+      window.dispatchEvent(new CustomEvent('close-more-sheet'));
       openProjectHub(proj.id);
     },
   },
@@ -311,11 +310,8 @@ export function openProjectHub(projectId) {
   const proj = getProjectById(projectId);
   if (!proj) return;
 
-  /* Close sibling workspace overlays cleanly so panels never stack */
-  const tv = $('#taskViewPanel');
-  if (tv && !tv.hidden) { tv.hidden = true; document.body?.classList.remove('task-view-open'); }
-  const pe = $('#pageEditorPanel');
-  if (pe && !pe.hidden) { pe.hidden = true; document.body?.classList.remove('page-editor-open'); }
+  /* Close sibling workspace overlays cleanly so panels and active states never stack */
+  window.dispatchEvent(new CustomEvent('close-workspace-panels', { detail: { except: 'project' } }));
   if (activeProjectId !== proj.id) {
     closeInspector();
     activeLabelId = null;
@@ -329,20 +325,23 @@ export function openProjectHub(projectId) {
   document.body?.classList.add('project-hub-open');
   renderProjectTrees();
   renderProjectHub();
+  window.dispatchEvent(new CustomEvent('workspace-panel-state'));
 }
 
 export function closeProjectHub() {
   const hub = $('#projectHubPanel');
-  if (!hub || hub.hidden) return;
+  const hadState = activeProjectId !== null || document.body?.classList.contains('project-hub-open');
+  if ((!hub || hub.hidden) && !hadState) return;
   closeInspector();
   activeProjectId = null;
   activeLabelId = null;
   addingSection = false;
   addingLabel = false;
   editingSectionId = null;
-  hub.hidden = true;
+  if (hub) hub.hidden = true;
   document.body?.classList.remove('project-hub-open');
   renderProjectTrees();
+  window.dispatchEvent(new CustomEvent('workspace-panel-state'));
 }
 
 function makeTaskRow(task, sections, projId, labelsMap) {
@@ -1097,7 +1096,10 @@ export function initProjectsUI() {
     if (!$('#projectHubPanel')?.hidden) closeProjectHub();
   });
 
-  /* Close project hub automatically when navigating to another page */
+  /* Close project hub automatically when navigating to another page or panel */
+  window.addEventListener('close-workspace-panels', e => {
+    if (e.detail?.except !== 'project') closeProjectHub();
+  });
   window.addEventListener('navigate', () => closeProjectHub());
 
   renderProjectTrees();

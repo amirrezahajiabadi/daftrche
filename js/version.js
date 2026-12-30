@@ -19,4 +19,4 @@
 
    Both values live here and nowhere else. */
 self.DAFTARCHE_RELEASE = '4.0.0';
-self.DAFTARCHE_BUILD = 'v360';
+self.DAFTARCHE_BUILD = 'v361';

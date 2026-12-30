@@ -98,8 +98,7 @@ function buildNavBox(suffix) {
         'aria-label': 'صفحهٔ جدید',
         title: 'صفحهٔ جدید',
         onclick: () => {
-          const more = $('#moreSheet');
-          if (more && !more.hidden) more.hidden = true;
+          window.dispatchEvent(new CustomEvent('close-more-sheet'));
           const res = createPage({ title: 'صفحهٔ جدید' });
           if (res.ok) openPageEditor(res.record.id);
         },
@@ -119,8 +118,7 @@ function renderNavList(listEl) {
       className: `pg-nav-item${isChild ? ' is-child' : ''}${activePageId === pg.id ? ' active' : ''}`,
       'data-page-id': pg.id,
       onclick: () => {
-        const more = $('#moreSheet');
-        if (more && !more.hidden) more.hidden = true;
+        window.dispatchEvent(new CustomEvent('close-more-sheet'));
         openPageEditor(pg.id);
       },
     },
@@ -159,13 +157,8 @@ function ensurePanel() {
 export function openPageEditor(pageId) {
   const page = getPageById(pageId);
   if (!page) return;
-  /* Close other workspace overlays cleanly */
-  const projHub = $('#projectHubPanel');
-  if (projHub && !projHub.hidden) { projHub.hidden = true; document.body?.classList.remove('project-hub-open'); }
-  const tv = $('#taskViewPanel');
-  if (tv && !tv.hidden) { tv.hidden = true; document.body?.classList.remove('task-view-open'); }
-  const ins = $('#taskInspector');
-  if (ins && !ins.hidden) { ins.hidden = true; document.body?.classList.remove('task-inspector-open'); }
+  /* Close other workspace overlays cleanly so panels and active states never stack */
+  window.dispatchEvent(new CustomEvent('close-workspace-panels', { detail: { except: 'page' } }));
 
   activePageId = page.id;
   slashBlockId = null;
@@ -174,16 +167,19 @@ export function openPageEditor(pageId) {
   document.body?.classList.add('page-editor-open');
   renderPageTrees();
   renderPageEditor();
+  window.dispatchEvent(new CustomEvent('workspace-panel-state'));
 }
 
 export function closePageEditor() {
   const panel = $('#pageEditorPanel');
-  if (!panel || panel.hidden) return;
+  const hadState = activePageId !== null || document.body?.classList.contains('page-editor-open');
+  if ((!panel || panel.hidden) && !hadState) return;
   activePageId = null;
   slashBlockId = null;
-  panel.hidden = true;
+  if (panel) panel.hidden = true;
   document.body?.classList.remove('page-editor-open');
   renderPageTrees();
+  window.dispatchEvent(new CustomEvent('workspace-panel-state'));
 }
 
 function focusBlock(blockId) {
@@ -539,6 +535,9 @@ export function initPagesUI() {
     }
   });
 
+  window.addEventListener('close-workspace-panels', e => {
+    if (e.detail?.except !== 'page') closePageEditor();
+  });
   window.addEventListener('navigate', () => closePageEditor());
   renderPageTrees();
   subscribe(() => {

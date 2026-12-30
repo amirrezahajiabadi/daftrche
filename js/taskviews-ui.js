@@ -180,8 +180,7 @@ function projectNameOf(id) {
 
 function goToTodayPage() {
   closeTaskView();
-  const btn = document.querySelector('#sideRail .nav-tab[data-page="today"], #bottomNav .nav-tab[data-page="today"]');
-  if (btn) btn.click();
+  window.dispatchEvent(new CustomEvent('navigate', { detail: 'today' }));
 }
 
 /* ── Sidebar & More Sheet Triggers ── */
@@ -191,8 +190,7 @@ function buildNavBox(suffix) {
     className: 'tv-nav-btn',
     'data-tv-view': view,
     onclick: () => {
-      const more = $('#moreSheet');
-      if (more && !more.hidden) more.hidden = true;
+      window.dispatchEvent(new CustomEvent('close-more-sheet'));
       openTaskView(view);
     },
   },
@@ -253,16 +251,7 @@ function ensurePanel() {
 
 export function openTaskView(view, { expandOverdue = false } = {}) {
   if (!['inbox', 'upcoming'].includes(view)) return;
-  const projHub = $('#projectHubPanel');
-  if (projHub && !projHub.hidden) {
-    projHub.hidden = true;
-    document.body?.classList.remove('project-hub-open');
-  }
-  const pe = $('#pageEditorPanel');
-  if (pe && !pe.hidden) {
-    pe.hidden = true;
-    document.body?.classList.remove('page-editor-open');
-  }
+  window.dispatchEvent(new CustomEvent('close-workspace-panels', { detail: { except: 'taskview' } }));
   if (activeView !== view) closeInspector();
   activeView = view;
   displayOpen = false;
@@ -275,11 +264,13 @@ export function openTaskView(view, { expandOverdue = false } = {}) {
   document.body?.classList.add('task-view-open');
   renderTaskViewBadges();
   renderTaskView();
+  window.dispatchEvent(new CustomEvent('workspace-panel-state'));
 }
 
 export function closeTaskView() {
   const panel = $('#taskViewPanel');
-  if (!panel || panel.hidden) return;
+  const hadState = activeView !== null || document.body?.classList.contains('task-view-open');
+  if ((!panel || panel.hidden) && !hadState) return;
   activeView = null;
   displayOpen = false;
   bulkMode = false;
@@ -287,9 +278,10 @@ export function closeTaskView() {
   pinnedDayKey = null;
   selectedIds.clear();
   closeInspector();
-  panel.hidden = true;
+  if (panel) panel.hidden = true;
   document.body?.classList.remove('task-view-open');
   renderTaskViewBadges();
+  window.dispatchEvent(new CustomEvent('workspace-panel-state'));
 }
 
 /* ── Display Popover ── */
@@ -1268,6 +1260,12 @@ export function initTaskViewsUI() {
     if (!$('#taskViewPanel')?.hidden) closeTaskView();
   });
 
+  window.addEventListener('close-workspace-panels', e => {
+    if (e.detail?.except !== 'taskview') {
+      closeTaskView();
+      closeInspector();
+    }
+  });
   window.addEventListener('navigate', () => closeTaskView());
   renderTaskViewBadges();
   subscribe(() => {
