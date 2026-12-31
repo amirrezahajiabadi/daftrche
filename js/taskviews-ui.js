@@ -15,7 +15,9 @@ import { state } from './state.js';
 import { readJSON, scheduleSave } from './store.js';
 import { subscribe } from './bus.js';
 import { createTask, updateTask, softDeleteTask, restoreTask, getTaskById } from './taskrepo.js';
-import { addSubtaskItem, toggleSubtaskItem, removeSubtaskItem, REPEAT_LABELS } from './task-recurrence.js';
+import { REPEAT_LABELS } from './task-recurrence.js';
+import { calcTreeProgress, addTreeNode, toggleTreeNode, removeTreeNode, isGoalTask } from './subtask-tree.js';
+import { openGoalSheet } from './goal-sheet.js';
 import { parseQuickAdd, dueLabel } from './quickadd.js';
 import { dateToJalali, JALALI_MONTHS } from './jalali.js';
 import { showNotice } from './dialog.js';
@@ -1113,26 +1115,28 @@ function renderInspector() {
       )
     : null;
 
-  /* Subtasks */
+  /* Subtasks / Goal lessons */
   const subList = el('ul', { className: 'ti-subs' });
+  const treeProg = calcTreeProgress(t.subtasks || []);
   for (const s of (t.subtasks || [])) {
+    const childCount = Array.isArray(s.children) ? s.children.length : 0;
     const cb = el('input', {
       type: 'checkbox',
       onchange: () => {
-        updateTask(t.id, { subtasks: toggleSubtaskItem(t.subtasks, s.id) });
+        updateTask(t.id, { subtasks: toggleTreeNode(t.subtasks, s.id) });
         renderInspector();
       },
     });
     cb.checked = Boolean(s.done);
     subList.appendChild(el('li', { className: `ti-sub-row${s.done ? ' done' : ''}` },
       cb,
-      el('span', { className: 'ti-sub-text', text: s.text }),
+      el('span', { className: 'ti-sub-text', text: childCount ? `${s.text} (${faNum(s.children.filter(c => c.done).length)}/${faNum(childCount)})` : s.text }),
       el('button', {
         type: 'button',
         className: 'ti-sub-del',
         'aria-label': `حذف زیرکار ${s.text}`,
         onclick: () => {
-          updateTask(t.id, { subtasks: removeSubtaskItem(t.subtasks, s.id) });
+          updateTask(t.id, { subtasks: removeTreeNode(t.subtasks, s.id) });
           renderInspector();
         },
       }, ICONS.close(12)),
@@ -1186,7 +1190,19 @@ function renderInspector() {
     ),
     labelsSection,
     el('div', {},
-      el('span', { className: 'ti-label', text: 'زیرکارها' }),
+      el('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px' },
+        el('span', { className: 'ti-label', style: 'margin:0', text: isGoalTask(t) ? `درس‌ها و مراحل (${faNum(treeProg.done)}/${faNum(treeProg.total)})` : 'زیرکارها' }),
+        el('button', {
+          type: 'button',
+          className: 'tv-pop-chip',
+          text: isGoalTask(t) ? 'مدیریت کامل درس‌ها' : 'تبدیل به هدف / دوره',
+          onclick: () => {
+            const id = t.id;
+            closeInspector();
+            openGoalSheet(id, { promoteToGoal: true });
+          },
+        }),
+      ),
       subList,
       el('form', {
         className: 'ti-sub-form',
@@ -1195,7 +1211,7 @@ function renderInspector() {
           e.preventDefault();
           const txt = subIn.value.trim();
           if (!txt) return;
-          updateTask(t.id, { subtasks: addSubtaskItem(t.subtasks, txt) });
+          updateTask(t.id, { subtasks: addTreeNode(t.subtasks, txt) });
           subIn.value = '';
           renderInspector();
         },

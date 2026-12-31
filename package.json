@@ -1,6 +1,6 @@
 {
   "name": "daftarche",
-  "version": "4.0.0",
+  "version": "4.5.0",
   "type": "module",
   "private": true,
   "description": "دفتَرچه — Persian local-first task, focus and reading PWA (no runtime dependencies)",

@@ -2,7 +2,8 @@
 
 import { loadTasks, loadName, loadHistory, loadMoods, loadPomo, loadJournal, loadStudy } from './store.js';
 import { dayKey, dueKeyFromOffset, parseDurationMin, parseTimeRange } from './utils.js';
-import { normalizeSubtasks, normalizeRepeat } from './task-recurrence.js';
+import { normalizeRepeat } from './task-recurrence.js';
+import { normalizeSubtaskTree } from './subtask-tree.js';
 
 const defaultTasks = () => [
   { id: 'a1', text: 'نسخهٔ جدید دفتَرچه را بازبینی کن', done: false, p: 'high', cat: 'project', dueDate: dayKey(new Date()), durationMin: null },
@@ -55,7 +56,11 @@ export function normalizeTask(t) {
   task.notify = typeof task.notify === 'boolean' ? task.notify : false;
   if (!['none', 'soon', 'overdue'].includes(task.notifiedStatus)) task.notifiedStatus = 'none';
 
-  task.subtasks = normalizeSubtasks(task.subtasks);
+  task.subtasks = normalizeSubtaskTree(task.subtasks);
+  task.kind = task.kind === 'goal' ? 'goal' : 'task';
+  task.autoComplete = typeof task.autoComplete === 'boolean'
+    ? task.autoComplete
+    : (task.kind === 'goal');
   task.repeat = normalizeRepeat(task.repeat);
   task.courseId = typeof task.courseId === 'string' && task.courseId.trim() ? task.courseId.trim() : null;
   task.projectId = typeof task.projectId === 'string' && task.projectId.trim() ? task.projectId.trim() : null;
@@ -79,12 +84,14 @@ export const state = {
   tasks: normalizeTasks(loadTasks()),
   filter: 'all',
   noDue: false,
+  goalsOnly: false,
   catFilter: 'all',
   query: '',
   selPri: 'mid',
   selCat: 'misc',
   selDue: 'none',
   selDur: null, // estimated duration (minutes) for the next task
+  selKind: 'task', // 'task' | 'goal'
   userName: loadName(),
   history: loadHistory(),
   moods: loadMoods(),

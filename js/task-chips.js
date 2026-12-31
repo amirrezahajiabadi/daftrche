@@ -6,7 +6,8 @@ import { state } from './state.js';
 import { loadStudy } from './store.js';
 import { normalizeStudyData, courseColorCss } from './study-logic.js';
 import { faNum, startOfToday, formatDuration, formatClock, esc } from './utils.js';
-import { REPEAT_LABELS, calcSubtaskProgress } from './task-recurrence.js';
+import { REPEAT_LABELS } from './task-recurrence.js';
+import { calcTreeProgress, isGoalTask } from './subtask-tree.js';
 
 export function refreshDurChip(li, task) {
   const btn = li.querySelector('.dur-chip');
@@ -72,21 +73,70 @@ export function courseChipHtml(task) {
 export function subtaskChipHtml(task) {
   const subs = Array.isArray(task?.subtasks) ? task.subtasks : [];
   if (!subs.length) return '';
-  const { done, total } = calcSubtaskProgress(subs);
+  const { done, total } = calcTreeProgress(subs);
   const allDone = done === total && total > 0;
-  return `<button type="button" class="sub-chip${allDone ? ' all-done' : ''}" aria-expanded="false" title="مشاهده زیرکارها">${SUBTASK_ICON}<span>${faNum(done)}/${faNum(total)}</span></button>`;
+  return `<button type="button" class="sub-chip${allDone ? ' all-done' : ''}" aria-expanded="false" title="مشاهده درس‌ها و زیرکارها">${SUBTASK_ICON}<span>${faNum(done)}/${faNum(total)}</span></button>`;
+}
+
+export function goalSummaryHtml(task) {
+  if (!isGoalTask(task)) return '';
+  const prog = calcTreeProgress(task.subtasks || []);
+  const isDone = Boolean(task.done) || (prog.total > 0 && prog.done === prog.total);
+  const metaParts = [
+    prog.total > 0 ? `${faNum(prog.done)} از ${faNum(prog.total)} گام` : 'هنوز درسی اضافه نشده',
+  ];
+  if (prog.remainingMin > 0 && !task.done) {
+    metaParts.push(`${formatDuration(prog.remainingMin)} باقی`);
+  }
+  const metaText = metaParts.join(' | ');
+  const nextHtml = !task.done && prog.nextStep
+    ? `<div class="goal-next-step">
+         <button type="button" class="goal-next-check" data-sub-id="${esc(prog.nextStep.id)}" aria-label="تکمیل گام بعدی: ${esc(prog.nextStep.text)}"></button>
+         <span class="goal-next-label">گام بعدی:</span>
+         <span class="goal-next-title">${esc(prog.nextStep.parentText ? `${prog.nextStep.parentText} — ${prog.nextStep.text}` : prog.nextStep.text)}</span>
+         ${prog.nextStep.durationMin ? `<span class="goal-next-dur">${esc(formatDuration(prog.nextStep.durationMin))}</span>` : ''}
+         <button type="button" class="goal-next-focus" data-focus-node="${esc(prog.nextStep.id)}" data-focus-label="${esc(prog.nextStep.text)}" data-focus-dur="${prog.nextStep.durationMin || ''}" title="شروع تمرکز روی این درس" aria-label="شروع تمرکز روی این درس">
+           <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8V4z"/></svg>
+         </button>
+       </div>`
+    : '';
+  return `<div class="goal-card-summary${isDone ? ' is-done' : ''}">
+    <div class="goal-card-meta">
+      <button type="button" class="goal-open-btn" title="باز کردن نمای کامل هدف و درس‌ها">${isDone ? 'تکمیل‌شده' : 'هدف / دوره'} | مدیریت درس‌ها</button>
+      <span class="goal-card-stats">${esc(metaText)}</span>
+      <span class="goal-card-pct">${faNum(prog.pct)}٪</span>
+    </div>
+    <div class="goal-card-track" role="progressbar" aria-valuenow="${prog.pct}" aria-valuemin="0" aria-valuemax="100">
+      <div class="goal-card-fill" style="width:${prog.pct}%"></div>
+    </div>
+    ${nextHtml}
+  </div>`;
 }
 
 export function subtaskListHtml(task, expanded = false) {
   const subs = Array.isArray(task?.subtasks) ? task.subtasks : [];
   if (!subs.length) return '';
-  const items = subs.map(s => `
-    <li class="subtask-item${s.done ? ' done' : ''}">
+  const items = subs.map(s => {
+    const children = Array.isArray(s.children) ? s.children : [];
+    const childHtml = children.length
+      ? `<ul class="subtask-children">${children.map(c => `
+          <li class="subtask-item is-child${c.done ? ' done' : ''}">
+            <button type="button" class="subtask-toggle" data-sub-id="${esc(c.id)}" aria-pressed="${Boolean(c.done)}">
+              <span class="subtask-box" aria-hidden="true"></span>
+              <span class="subtask-text">${esc(c.text)}</span>
+              ${c.durationMin ? `<span class="subtask-meta">${esc(formatDuration(c.durationMin))}</span>` : ''}
+            </button>
+          </li>`).join('')}</ul>`
+      : '';
+    return `
+    <li class="subtask-item${s.done ? ' done' : ''}${children.length ? ' has-children' : ''}">
       <button type="button" class="subtask-toggle" data-sub-id="${esc(s.id)}" aria-pressed="${Boolean(s.done)}">
         <span class="subtask-box" aria-hidden="true"></span>
         <span class="subtask-text">${esc(s.text)}</span>
+        ${s.durationMin ? `<span class="subtask-meta">${esc(formatDuration(s.durationMin))}</span>` : ''}
       </button>
-    </li>
-  `).join('');
+      ${childHtml}
+    </li>`;
+  }).join('');
   return `<ul class="subtask-list"${expanded ? '' : ' hidden'}>${items}</ul>`;
 }

@@ -143,6 +143,7 @@
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/components2.css">
 <link rel="stylesheet" href="css/tasks.css">
+<link rel="stylesheet" href="css/goal-sheet.css">
 <link rel="stylesheet" href="css/focus.css">
 <link rel="stylesheet" href="css/overlays.css">
 <link rel="stylesheet" href="css/today.css">
@@ -430,6 +431,10 @@
         </button>
       </div>
       <div class="add-meta">
+        <div class="add-kind-seg" id="addKindSeg" role="radiogroup" aria-label="نوع کار جدید">
+          <button type="button" class="add-kind-btn is-active" role="radio" aria-checked="true" data-kind="task">کار</button>
+          <button type="button" class="add-kind-btn" role="radio" aria-checked="false" data-kind="goal">هدف / دوره</button>
+        </div>
         <button type="button" class="add-more-toggle" id="addMoreToggle" aria-expanded="false" aria-controls="addMore">جزئیات<span class="add-more-dot" aria-hidden="true"></span><svg class="add-more-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
       <p class="add-error" id="addError" role="alert" hidden>اول یه چیزی بنویس، بعد اضافه‌ش کن.</p>
@@ -1741,7 +1746,10 @@
       <select id="teCourse" class="te-select"></select>
     </div>
     <div class="te-field">
-      <span class="te-label" id="teSubLbl">زیرکارها</span>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+        <span class="te-label" id="teSubLbl" style="margin:0">زیرکارها</span>
+        <button type="button" class="te-chip" id="teGoalStudioBtn">نمای کامل هدف و درس‌ها</button>
+      </div>
       <div class="te-sub-list" id="teSubList"></div>
       <div class="te-sub-add">
         <input type="text" id="teSubInput" class="te-input" maxlength="120" autocomplete="off" placeholder="افزودن زیرکار…" aria-labelledby="teSubLbl">
@@ -1757,15 +1765,29 @@
 </div>
 
 <div class="focus-zen-overlay" id="focusZenOverlay" role="dialog" aria-modal="true" aria-label="حالت ذِن تمرکز" hidden>
+  <button type="button" class="focus-zen-min" id="focusZenMinimize" aria-label="بازگشت به دفترچه">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+    <span>بازگشت به دفترچه</span>
+  </button>
   <div class="focus-zen-card">
     <span class="focus-zen-char" id="focusZenChar" aria-hidden="true"></span>
     <p class="focus-zen-task" id="focusZenTask">—</p>
-    <div class="focus-zen-time" id="focusZenTime">۰۰:۰۰</div>
-    <p class="focus-zen-state" id="focusZenState">در حال تمرکز…</p>
-    <div class="focus-zen-actions">
-      <button type="button" class="go" id="focusZenPause">مکث</button>
-      <button type="button" class="ghost" id="focusZenExit">خروج از ذِن</button>
+    <p class="focus-zen-book" id="focusZenBook" hidden></p>
+    <div class="focus-zen-ring" id="focusZenRing" style="--fp:0">
+      <div class="focus-zen-ring-inner">
+        <div class="focus-zen-time" id="focusZenTime">۰۰:۰۰</div>
+        <p class="focus-zen-state" id="focusZenState">در حال تمرکز…</p>
+      </div>
     </div>
+    <div class="focus-zen-actions">
+      <button type="button" class="ghost" id="focusZenPause">مکث</button>
+      <button type="button" class="go" id="focusZenFinish">پایان</button>
+    </div>
+    <button type="button" class="focus-zen-sound-btn" id="focusZenSoundBtn" aria-expanded="false" aria-controls="focusZenSoundPanel">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      <span>صدا و موسیقی</span>
+    </button>
+    <div class="focus-zen-sound-panel" id="focusZenSoundPanel" hidden></div>
   </div>
 </div>
 

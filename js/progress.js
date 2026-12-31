@@ -5,6 +5,7 @@ import { $, faNum, startOfToday } from './utils.js';
 import { CATS, LIB_ICONS } from './constants.js';
 import { subscribe } from './bus.js';
 import { renderList, collapse, clearDoneTasks } from './tasks.js';
+import { isGoalTask } from './subtask-tree.js';
 
 /* ── Footer counter ──
    The progress ring and the sentence under it moved to the stats page
@@ -50,6 +51,11 @@ function buildCatBar() {
   flag.setAttribute('aria-pressed', 'false');
   flag.innerHTML = '<span class="flag-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 3.2"/></svg></span>بدون مهلت<span class="cnt"></span>';
   wrap.appendChild(flag);
+  const goalFlag = document.createElement('button');
+  goalFlag.type = 'button'; goalFlag.className = 'cat-chip is-flag'; goalFlag.dataset.flag = 'goals';
+  goalFlag.setAttribute('aria-pressed', 'false');
+  goalFlag.innerHTML = '<span class="flag-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg></span>اهداف و دوره‌ها<span class="cnt"></span>';
+  wrap.appendChild(goalFlag);
   wrap.addEventListener('click', e => {
     const b = e.target.closest('.cat-chip');
     if (!b) return;
@@ -57,6 +63,13 @@ function buildCatBar() {
       state.noDue = !state.noDue;
       b.classList.toggle('on', state.noDue);
       b.setAttribute('aria-pressed', String(state.noDue));
+      renderList();
+      return;
+    }
+    if (b.dataset.flag === 'goals') {
+      state.goalsOnly = !state.goalsOnly;
+      b.classList.toggle('on', state.goalsOnly);
+      b.setAttribute('aria-pressed', String(state.goalsOnly));
       renderList();
       return;
     }
@@ -76,6 +89,11 @@ function updateCatCounts() {
     const k = ch.dataset.cat;
     if (ch.dataset.flag === 'nodue') {
       const n = tasks.filter(t => !t.done && !t.dueDate).length;
+      cntEl.textContent = n ? faNum(n) : '';
+      return;
+    }
+    if (ch.dataset.flag === 'goals') {
+      const n = tasks.filter(t => !t.done && isGoalTask(t)).length;
       cntEl.textContent = n ? faNum(n) : '';
       return;
     }

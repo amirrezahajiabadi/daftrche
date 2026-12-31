@@ -18,6 +18,12 @@ import { getRecommendation, reasonForTask, energyFromMood, ALL_DONE_REASON } fro
 import { parseQuickAdd, renderQuickAddPreview, stripQuickAddToken } from './quickadd.js';
 import { dateToJalali } from './jalali.js';
 import { loadBirthday, loadName } from './store.js';
+import { updateTask } from './taskrepo.js';
+import { flattenTreeLeaves, toggleTreeNode, subtaskTreeSignature, normalizeSubtaskTree } from './subtask-tree.js';
+import { openGoalSheet, showGoalToast } from './goal-sheet.js';
+import { confetti } from './confetti.js';
+import { recordDay } from './week.js';
+import { rememberDone } from './ledger.js';
 
 let occasionsOfFn = null;
 let occasionsPromise = null;
@@ -553,6 +559,111 @@ function renderTodayList(cachedPending, cachedDone) {
   });
 }
 
+function collectDueGoalLessons(todayK = dayKey(new Date())) {
+  const tasks = Array.isArray(state.tasks) ? state.tasks : [];
+  const due = [];
+  for (const t of tasks) {
+    if (!t || t.deletedAt || t.done || !Array.isArray(t.subtasks) || !t.subtasks.length) continue;
+    for (const leaf of flattenTreeLeaves(t)) {
+      if (!leaf.done && leaf.dueDate && leaf.dueDate <= todayK) {
+        due.push(leaf);
+      }
+    }
+  }
+  return due.slice(0, 8);
+}
+
+function renderTodayGoalLessons() {
+  const listEl = $('#todayList');
+  if (!listEl || !listEl.parentElement) return;
+  const todayK = dayKey(new Date());
+  const due = collectDueGoalLessons(todayK);
+  let wrap = $('#todayGoalLessons');
+  if (!due.length) {
+    if (wrap) {
+      wrap.hidden = true;
+      wrap.replaceChildren();
+    }
+    return;
+  }
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'todayGoalLessons';
+    wrap.className = 'today-goal-lessons';
+    listEl.insertAdjacentElement('afterend', wrap);
+  }
+  wrap.hidden = false;
+
+  const head = document.createElement('p');
+  head.className = 'today-gl-head';
+  head.textContent = 'درس‌ها و گام‌های امروز اهداف';
+
+  const ul = document.createElement('ul');
+  ul.className = 'today-gl-list';
+
+  for (const item of due) {
+    const li = document.createElement('li');
+    li.className = 'today-gl-row';
+
+    const cb = document.createElement('button');
+    cb.type = 'button';
+    cb.className = 'today-gl-check';
+    cb.setAttribute('aria-label', `تکمیل درس: ${item.text}`);
+    cb.addEventListener('click', () => {
+      const task = getTask(item.taskId);
+      if (!task) return;
+      const prevSubs = normalizeSubtaskTree(task.subtasks);
+      const prevDone = Boolean(task.done);
+      const res = updateTask(task.id, { subtasks: toggleTreeNode(task.subtasks, item.nodeId) });
+      if (res.autoCompletedParent) {
+        recordDay();
+        rememberDone();
+        confetti();
+        showGoalToast(`آفرین! «${task.text}» کامل شد`, () => {
+          updateTask(task.id, { subtasks: prevSubs, done: prevDone, _skipAutoComplete: true, _skipRecurSpawn: true });
+        });
+      }
+    });
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'today-gl-main';
+    main.addEventListener('click', () => openGoalSheet(item.taskId, { focusNodeId: item.nodeId }));
+
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'today-gl-title';
+    titleSpan.textContent = item.text;
+
+    const subSpan = document.createElement('span');
+    subSpan.className = 'today-gl-sub';
+    subSpan.textContent = item.parentText
+      ? `از: ${item.taskTitle} | ${item.parentText}`
+      : `از: ${item.taskTitle}`;
+    main.append(titleSpan, subSpan);
+
+    li.append(cb, main);
+
+    if (item.durationMin) {
+      const dur = document.createElement('span');
+      dur.className = 'today-gl-dur';
+      dur.textContent = formatDuration(item.durationMin);
+      li.appendChild(dur);
+    }
+
+    const focusBtn = document.createElement('button');
+    focusBtn.type = 'button';
+    focusBtn.className = 'today-gl-focus';
+    focusBtn.setAttribute('aria-label', `شروع تمرکز روی ${item.text}`);
+    focusBtn.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8V4z"/></svg>';
+    focusBtn.addEventListener('click', () => openFocus(item.taskId, { nodeId: item.nodeId, label: item.text, durationMin: item.durationMin || null }));
+    li.appendChild(focusBtn);
+
+    ul.appendChild(li);
+  }
+
+  wrap.replaceChildren(head, ul);
+}
+
 /* ── Daily progress ── */
 function renderProgress(cachedPending, cachedDone) {
   const bar = $('#todayProgBar');
@@ -637,8 +748,10 @@ function buildTodaySig(pending, done) {
     t.timeTo ?? '',
     t.notify ? 1 : 0,
     t.repeat ? `${t.repeat.type || ''}:${t.repeat.interval || ''}:${Array.isArray(t.repeat.days) ? t.repeat.days.join('.') : ''}` : '',
-    (t.subtasks || []).map(s => `${s.id}:${s.done ? 1 : 0}:${s.text || ''}`).join(';'),
+    subtaskTreeSignature(t.subtasks),
   ].join(':')).join(',');
+  const goalLeavesDue = collectDueGoalLessons(todayK);
+  const goalLessonsSig = goalLeavesDue.map(x => `${x.taskId}:${x.nodeId}:${x.text}:${x.dueDate || ''}:${x.durationMin || ''}`).join(',');
   const doneSig = done.map(t => `${t.id}:${t.text}:${t.p || 'mid'}:${t.cat || 'misc'}:${t.dueDate || ''}:${t.durationMin || ''}:${t.doneAt || ''}`).join(',');
   return [
     todayK,
@@ -654,6 +767,7 @@ function buildTodaySig(pending, done) {
     done.length,
     pendingSig,
     doneSig,
+    goalLessonsSig,
   ].join('|');
 }
 
@@ -670,6 +784,7 @@ export function renderToday(force = false) {
   renderHeader(pending, done);
   renderFrog(false, done.length);
   renderTodayList(pending, done);
+  renderTodayGoalLessons();
   renderProgress(pending, done);
   renderReading();
   renderJournal();

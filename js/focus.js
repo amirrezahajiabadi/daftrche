@@ -417,19 +417,93 @@ function fmtClock(sec) {
 let zenOpen = false;
 let zenKeyBound = false;
 
+function isFocusPageActive() {
+  if (typeof document === 'undefined') return false;
+  const page = $('#page-focus');
+  return Boolean(page && page.classList.contains('active'));
+}
+
+function finishActiveSession() {
+  const session = getActiveSession();
+  if (!session) return;
+  exitZenMode(false);
+  cancelFocusEnd(session).catch(() => {});
+  finalizeSession('completed');
+  session._reflectDone = false;
+  persist();
+  renderReflection();
+  updateFocusPill();
+}
+
+function renderZenSoundPanel() {
+  const panel = $('#focusZenSoundPanel');
+  if (!panel) return;
+  const ms = audio.getMixerState();
+  panel.replaceChildren();
+  for (const key of audio.AMBIENT_CHANNEL_KEYS) {
+    const label = audio.AMBIENT_CHANNELS[key];
+    const st = ms[key] || { vol: 0.5, muted: true };
+    const row = document.createElement('div');
+    row.className = 'amb-ch';
+
+    const muteBtn = document.createElement('button');
+    muteBtn.type = 'button';
+    muteBtn.className = `amb-ch-mute${st.muted ? '' : ' on'}`;
+    muteBtn.setAttribute('aria-pressed', String(!st.muted));
+    muteBtn.textContent = label;
+    muteBtn.addEventListener('click', () => {
+      audio.unlockAudio();
+      audio.setMixerEnabled(true);
+      audio.toggleChannelMute(key);
+      renderZenSoundPanel();
+    });
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'amb-ch-vol';
+    slider.min = '0';
+    slider.max = '100';
+    slider.value = String(Math.round((st.vol ?? 0.5) * 100));
+    slider.setAttribute('aria-label', `شدت صدای ${label}`);
+    const pct = document.createElement('span');
+    pct.className = 'amb-ch-pct';
+    pct.textContent = `${faNum(Math.round((st.vol ?? 0.5) * 100))}٪`;
+    slider.addEventListener('input', () => {
+      audio.unlockAudio();
+      const v = Number(slider.value) / 100;
+      audio.setMixerEnabled(true);
+      audio.setChannelVolume(key, v);
+      pct.textContent = `${faNum(Number(slider.value))}٪`;
+    });
+
+    row.append(muteBtn, slider, pct);
+    panel.appendChild(row);
+  }
+}
+
 export function enterZenMode() {
   const session = getActiveSession();
   const ov = $('#focusZenOverlay');
   if (!session || !ov) return;
+  bindZenControls();
   zenOpen = true;
   document.body?.classList.add('focus-zen');
   const charEl = $('#focusZenChar');
   if (charEl) charEl.hidden = true;
   const taskEl = $('#focusZenTask');
-  if (taskEl) taskEl.textContent = taskTitle(session.taskId) + (session.bookTitle ? ` · ${session.bookTitle}` : '');
+  if (taskEl) taskEl.textContent = taskTitle(session.taskId);
+  const bookEl = $('#focusZenBook');
+  if (bookEl) {
+    bookEl.hidden = !session.bookTitle;
+    bookEl.textContent = session.bookTitle ? `همراه «${session.bookTitle}»` : '';
+  }
+  const soundPanel = $('#focusZenSoundPanel');
+  const soundBtn = $('#focusZenSoundBtn');
+  if (soundPanel) soundPanel.hidden = true;
+  if (soundBtn) soundBtn.setAttribute('aria-expanded', 'false');
   ov.hidden = false;
   syncRunningUI();
-  $('#focusZenExit')?.focus();
+  $('#focusZenPause')?.focus({ preventScroll: true });
 }
 
 export function exitZenMode(restoreFocus = false) {
@@ -438,25 +512,52 @@ export function exitZenMode(restoreFocus = false) {
   document.body?.classList.remove('focus-zen');
   const ov = $('#focusZenOverlay');
   if (ov) ov.hidden = true;
-  if (restoreFocus) $('#focusZenBtn')?.focus();
+  const soundPanel = $('#focusZenSoundPanel');
+  if (soundPanel) soundPanel.hidden = true;
+  const soundBtn = $('#focusZenSoundBtn');
+  if (soundBtn) soundBtn.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) $('#page-focus')?.focus?.({ preventScroll: true });
+}
+
+function minimizeZenToApp() {
+  exitZenMode(false);
+  document.body?.classList.remove('focus-immersive');
+  window.dispatchEvent(new CustomEvent('navigate', { detail: 'today' }));
+  updateFocusPill();
 }
 
 function bindZenControls() {
   if (zenKeyBound || typeof document === 'undefined') return;
   zenKeyBound = true;
-  $('#focusZenExit')?.addEventListener('click', () => exitZenMode(true));
+  $('#focusZenMinimize')?.addEventListener('click', minimizeZenToApp);
   $('#focusZenPause')?.addEventListener('click', () => {
     const s = getActiveSession();
     if (!s) return;
     if (s.status === 'paused') resumeSession();
     else pauseSession();
-    renderFocusPage();
+    syncRunningUI();
     updateFocusPill();
+  });
+  $('#focusZenFinish')?.addEventListener('click', finishActiveSession);
+  $('#focusZenSoundBtn')?.addEventListener('click', () => {
+    const panel = $('#focusZenSoundPanel');
+    const btn = $('#focusZenSoundBtn');
+    if (!panel || !btn) return;
+    const open = panel.hidden;
+    if (open) renderZenSoundPanel();
+    panel.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && zenOpen) {
       e.preventDefault();
-      exitZenMode(true);
+      const panel = $('#focusZenSoundPanel');
+      if (panel && !panel.hidden) {
+        panel.hidden = true;
+        $('#focusZenSoundBtn')?.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      minimizeZenToApp();
     }
   });
 }
@@ -487,94 +588,46 @@ function renderFocusPage() {
     return;
   }
 
-  /* Active / paused view */
+  /* Active / paused view: Zen-only mode. Always enter Zen automatically when Focus is active. */
   bindZenControls();
   document.body?.classList.add('focus-immersive');
-  const paused = session.status === 'paused';
-  card.innerHTML = `
-    <p class="focus-task">در حال تمرکز روی<br><strong></strong></p>
-    <p class="focus-book-line" id="focusBookLine" hidden></p>
-    <div class="focus-ring" id="focusRing" style="--fp:0">
-      <div class="focus-inner">
-        <div>
-          <div class="focus-time" id="focusTime"></div>
-          <div class="focus-state" id="focusState"></div>
-        </div>
-      </div>
-    </div>
-    <div class="focus-page-actions">
-      ${paused
-        ? `<button class="go" id="sessionResume">ادامه</button>`
-        : `<button class="ghost" id="sessionPause">مکث</button>`}
-      <button class="go" id="sessionFinish">پایان</button>
-    </div>
-    <div class="focus-page-actions">
-      <button class="focus-sound-toggle" id="focusSoundToggle" type="button" aria-controls="soundDisclosure" aria-expanded="${document.body.classList.contains('focus-sound-open')}">صدا و موسیقی</button>
-      <button class="focus-zen-toggle" id="focusZenBtn" type="button">حالت ذِن</button>
-    </div>`;
-  card.querySelector('strong').textContent = taskTitle(session.taskId);
-  const bookLine = card.querySelector('#focusBookLine');
-  if (bookLine && session.bookTitle) {
-    bookLine.hidden = false;
-    bookLine.textContent = `همراه «${session.bookTitle}»`;
+  card.replaceChildren();
+  if (isFocusPageActive()) {
+    if (!zenOpen) enterZenMode();
+    else syncRunningUI();
   }
-  card.querySelector('#sessionPause')?.addEventListener('click', () => { pauseSession(); renderFocusPage(); updateFocusPill(); });
-  card.querySelector('#sessionResume')?.addEventListener('click', () => { resumeSession(); renderFocusPage(); updateFocusPill(); });
-  card.querySelector('#focusZenBtn')?.addEventListener('click', enterZenMode);
-  card.querySelector('#focusSoundToggle')?.addEventListener('click', e => {
-    const open = document.body.classList.toggle('focus-sound-open');
-    if (soundPanel) soundPanel.open = open;
-    e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
-    document.querySelectorAll('#page-focus .vibe-card').forEach(el => el.classList.toggle('open', open));
-    if (open && window.innerHeight < 760) {
-      const first = document.querySelector('#page-focus .vibe-card.open');
-      requestAnimationFrame(() => first?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
-    }
-  });
-  card.querySelector('#sessionFinish')?.addEventListener('click', () => {
-    exitZenMode(false);
-    cancelFocusEnd(session).catch(() => {});
-    finalizeSession('completed');
-    session._reflectDone = false;
-    persist();
-    renderReflection();
-    updateFocusPill();
-  });
-  syncRunningUI();
 }
 
-/* Refresh ring, clock and state text without rebuilding the card */
+/* Refresh ring, clock and state text in Zen mode without rebuilding controls */
 function syncRunningUI() {
   const session = getActiveSession();
   if (!session) return;
   const remain = remainingSec(session);
   const total = session.plannedDurationMin * 60;
   const fpVal = total ? Math.round(((total - remain) / total) * 100) : 0;
-  const ring = $('#focusRing');
-  if (ring && ring.dataset.fp !== String(fpVal)) {
-    ring.dataset.fp = String(fpVal);
-    ring.style.setProperty('--fp', fpVal);
-  }
   const clockStr = fmtClock(remain);
-  const timeEl = $('#focusTime');
-  if (timeEl && timeEl.textContent !== clockStr) {
-    if (timeEl.firstChild && timeEl.childNodes.length === 1 && timeEl.firstChild.nodeType === 3) {
-      timeEl.firstChild.nodeValue = clockStr;
-    } else {
-      timeEl.textContent = clockStr;
-    }
-  }
-  const stateEl = $('#focusState');
   const stateText = session.status === 'paused' ? 'متوقف شده' : 'در حال تمرکز…';
-  if (stateEl && stateEl.textContent !== stateText) stateEl.textContent = stateText;
 
   if (zenOpen) {
+    const zRing = $('#focusZenRing');
+    if (zRing && zRing.dataset.fp !== String(fpVal)) {
+      zRing.dataset.fp = String(fpVal);
+      zRing.style.setProperty('--fp', fpVal);
+    }
     const zTime = $('#focusZenTime');
     if (zTime && zTime.textContent !== clockStr) zTime.textContent = clockStr;
     const zState = $('#focusZenState');
     if (zState && zState.textContent !== stateText) zState.textContent = stateText;
     const zPause = $('#focusZenPause');
-    if (zPause) zPause.textContent = session.status === 'paused' ? 'ادامه' : 'مکث';
+    if (zPause) {
+      const nextLbl = session.status === 'paused' ? 'ادامه' : 'مکث';
+      if (zPause.textContent !== nextLbl) zPause.textContent = nextLbl;
+      zPause.className = session.status === 'paused' ? 'go' : 'ghost';
+    }
+    const zFinish = $('#focusZenFinish');
+    if (zFinish) {
+      zFinish.className = session.status === 'paused' ? 'ghost' : 'go';
+    }
   }
 
   const titleStr = session.status === 'active' ? `${clockStr} · دفتَرچه` : APP_TITLE;
@@ -1067,7 +1120,7 @@ export function clearFocus() {
 /* Entry points (Decision Engine, task rows) all land here.
    A running session is never silently overwritten: the user is taken
    back to their existing session instead. */
-export async function openFocus(taskId) {
+export async function openFocus(taskId, lessonOpt = null) {
   if (getActiveSession()) {
     window.dispatchEvent(new CustomEvent('navigate', { detail: 'focus' }));
     syncFocusPage();
@@ -1075,9 +1128,10 @@ export async function openFocus(taskId) {
   }
   const task = getTask(taskId);
   if (!task || task.done) return;
-  // Suggested duration = the task's own estimate
+  // Suggested duration = lesson's own estimate (if started from a goal lesson) or task's estimate
+  const est = Number(lessonOpt && lessonOpt.durationMin) || task.durationMin || state.pomoMin || 25;
   await ensureFocusReminderPermission().catch(() => false);
-  startSession(taskId, task.durationMin || state.pomoMin || 25);
+  startSession(taskId, est);
   window.dispatchEvent(new CustomEvent('navigate', { detail: 'focus' }));
   syncFocusPage();
 }

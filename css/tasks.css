@@ -503,3 +503,203 @@
   flex:1;
   min-width:0;
 }
+
+/* ── Add form: Task vs Goal/Course segmented toggle ── */
+.add-meta{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+.add-kind-seg{
+  display:inline-flex;
+  align-items:center;
+  padding:2px;
+  border-radius:var(--radius-pill);
+  background:var(--color-bg);
+  border:1px solid var(--color-border);
+  gap:2px;
+}
+.add-kind-btn{
+  border:none;
+  background:transparent;
+  color:var(--color-text-secondary);
+  font-family:var(--font-ui);
+  font-size:11.5px;
+  font-weight:500;
+  padding:4px 10px;
+  border-radius:var(--radius-pill);
+  cursor:pointer;
+  transition:background-color var(--duration-fast),color var(--duration-fast);
+}
+.add-kind-btn.is-active{
+  background:var(--color-surface);
+  color:var(--color-accent-text);
+  font-weight:600;
+  box-shadow:var(--shadow-0);
+}
+
+/* ── Goal / Course card summary inside #taskList ── */
+.task.is-goal{
+  flex-wrap:wrap;
+  row-gap:8px;
+  border-color:color-mix(in srgb,var(--color-accent) 26%,var(--color-border));
+}
+.task.is-goal.done{
+  border-color:color-mix(in srgb,var(--color-success) 26%,var(--color-border));
+}
+.goal-card-summary{
+  order:11;
+  flex-basis:100%;
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  margin-block-start:2px;
+  padding-block-start:10px;
+  border-top:1px solid var(--color-border);
+}
+.goal-card-meta{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  font-family:var(--font-ui);
+  font-size:12px;
+  color:var(--color-text-secondary);
+}
+.goal-open-btn{
+  border:1px solid color-mix(in srgb,var(--color-accent) 28%,transparent);
+  background:var(--color-accent-soft);
+  color:var(--color-accent-text);
+  font-family:var(--font-ui);
+  font-size:11.5px;
+  font-weight:600;
+  padding:3px 10px;
+  border-radius:var(--radius-pill);
+  cursor:pointer;
+  transition:background-color var(--duration-fast),transform var(--duration-fast);
+}
+.goal-open-btn:hover{
+  transform:translateY(-1px);
+}
+.goal-card-summary.is-done .goal-open-btn{
+  border-color:color-mix(in srgb,var(--color-success) 32%,transparent);
+  background:color-mix(in srgb,var(--color-success) 12%,transparent);
+  color:var(--color-success);
+}
+.goal-card-stats{
+  font-variant-numeric:tabular-nums;
+}
+.goal-card-pct{
+  margin-inline-start:auto;
+  font-weight:700;
+  color:var(--color-accent-text);
+  font-variant-numeric:tabular-nums;
+}
+.goal-card-summary.is-done .goal-card-pct{
+  color:var(--color-success);
+}
+.goal-card-track{
+  width:100%;
+  height:6px;
+  border-radius:var(--radius-pill);
+  background:color-mix(in srgb,var(--color-text-primary) 8%,transparent);
+  overflow:hidden;
+}
+.goal-card-fill{
+  height:100%;
+  border-radius:var(--radius-pill);
+  background:var(--color-accent);
+  transition:width 260ms var(--ease-out);
+}
+.goal-card-summary.is-done .goal-card-fill{
+  background:var(--color-success);
+}
+.goal-next-step{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:6px 10px;
+  border-radius:var(--radius-sm);
+  background:var(--color-bg);
+  border:1px solid var(--color-border);
+  font-family:var(--font-ui);
+  font-size:12px;
+}
+.goal-next-check{
+  width:16px;
+  height:16px;
+  flex-shrink:0;
+  border-radius:5px;
+  border:1.5px solid var(--color-border-strong);
+  background:transparent;
+  cursor:pointer;
+}
+.goal-next-check:hover{
+  border-color:var(--color-success);
+}
+.goal-next-label{
+  color:var(--color-text-muted);
+  font-weight:600;
+  flex-shrink:0;
+}
+.goal-next-title{
+  flex:1;
+  min-width:0;
+  color:var(--color-text-primary);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.goal-next-dur{
+  color:var(--color-accent-text);
+  font-size:11px;
+  font-weight:600;
+  flex-shrink:0;
+}
+.goal-next-focus{
+  display:grid;
+  place-items:center;
+  width:24px;
+  height:24px;
+  padding:0;
+  border:none;
+  border-radius:var(--radius-pill);
+  background:var(--color-accent-soft);
+  color:var(--color-accent-text);
+  cursor:pointer;
+  flex-shrink:0;
+}
+.goal-next-focus:hover{
+  opacity:.85;
+}
+
+/* ── Nested level-2 subtasks inside #taskList ── */
+.subtask-item.has-children{
+  flex-direction:column;
+  align-items:stretch;
+  gap:4px;
+}
+.subtask-children{
+  list-style:none;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  margin-inline-start:16px;
+  padding-inline-start:10px;
+  border-inline-start:2px solid var(--color-border);
+}
+.subtask-meta{
+  margin-inline-start:auto;
+  font-size:11px;
+  color:var(--color-accent-text);
+  flex-shrink:0;
+}
+@media (max-width:520px){
+  .goal-card-meta{
+    gap:6px;
+  }
+  .goal-next-label{
+    display:none;
+  }
+}

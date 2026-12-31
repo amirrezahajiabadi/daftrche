@@ -22,11 +22,14 @@ import {
   REPEAT_OPTIONS,
   REPEAT_LABELS,
   normalizeRepeat,
-  normalizeSubtasks,
-  addSubtaskItem,
-  toggleSubtaskItem,
-  removeSubtaskItem,
 } from './task-recurrence.js';
+import {
+  normalizeSubtaskTree,
+  addTreeNode,
+  toggleTreeNode,
+  removeTreeNode,
+} from './subtask-tree.js';
+import { openGoalSheet } from './goal-sheet.js';
 
 /* ── Chip picker ── */
 let pop = null, popCleanup = null;
@@ -125,7 +128,7 @@ export const durOptions = () => DUR_PRESETS.map(v => ({ value: v, label: v ? for
 
 /* ── Full editor ── */
 const form = () => $('#taskEditForm');
-let draft = null, onSaveCb = null, lastFocus = null;
+let draft = null, onSaveCb = null, lastFocus = null, editingTaskId = null;
 
 const TIME_SLOTS = [
   { key: 'none', label: 'ندارد', from: null, to: null },
@@ -250,16 +253,19 @@ function paint() {
 
   const subHost = $('#teSubList');
   if (subHost) {
-    const subs = normalizeSubtasks(draft.subtasks);
-    subHost.innerHTML = subs.map(s => `
+    const subs = normalizeSubtaskTree(draft.subtasks);
+    subHost.innerHTML = subs.map(s => {
+      const chCount = Array.isArray(s.children) ? s.children.length : 0;
+      const chLabel = chCount ? ` (${faNum(s.children.filter(c => c.done).length)}/${faNum(chCount)})` : '';
+      return `
       <div class="te-sub-row${s.done ? ' done' : ''}" data-sub-id="${esc(s.id)}">
         <button type="button" class="te-sub-toggle" aria-pressed="${s.done}">
           <span class="subtask-box" aria-hidden="true"></span>
-          <span>${esc(s.text)}</span>
+          <span>${esc(s.text)}${chLabel}</span>
         </button>
         <button type="button" class="te-sub-del" aria-label="حذف زیرکار" title="حذف">×</button>
-      </div>
-    `).join('');
+      </div>`;
+    }).join('');
   }
 
   const courseWrap = $('#teCourseWrap');
@@ -278,7 +284,7 @@ function paint() {
 export function closeTaskEditor() {
   const ov = $('#taskEditOverlay');
   if (!ov || ov.hidden) return;
-  ov.hidden = true; draft = onSaveCb = null;
+  ov.hidden = true; draft = onSaveCb = null; editingTaskId = null;
   if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
   lastFocus = null;
 }
@@ -294,10 +300,10 @@ export function openTaskEditor(task, onSave, opener = null) {
     timeFrom: task.timeFrom ?? null,
     timeTo: task.timeTo ?? null,
     repeat: normalizeRepeat(task.repeat),
-    subtasks: normalizeSubtasks(task.subtasks),
+    subtasks: normalizeSubtaskTree(task.subtasks),
     courseId: task.courseId || null,
   };
-  onSaveCb = onSave; lastFocus = opener;
+  onSaveCb = onSave; lastFocus = opener; editingTaskId = task.id || null;
   $('#teTitle').value = task.text;
   $('#teDurCustom').value = '';
   const subIn = $('#teSubInput');
@@ -380,12 +386,18 @@ export function initTaskEditor() {
     if (!draft || !subInput) return;
     const val = subInput.value.trim();
     if (!val) return;
-    draft.subtasks = addSubtaskItem(draft.subtasks, val);
+    draft.subtasks = addTreeNode(draft.subtasks, val);
     subInput.value = '';
     paint();
     subInput.focus();
   };
   $('#teSubAddBtn')?.addEventListener('click', addDraftSub);
+  $('#teGoalStudioBtn')?.addEventListener('click', () => {
+    const id = editingTaskId;
+    if (!id) return;
+    closeTaskEditor();
+    openGoalSheet(id, { promoteToGoal: true });
+  });
   subInput?.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -398,10 +410,10 @@ export function initTaskEditor() {
     if (!row) return;
     const subId = row.dataset.subId;
     if (e.target.closest('.te-sub-del')) {
-      draft.subtasks = removeSubtaskItem(draft.subtasks, subId);
+      draft.subtasks = removeTreeNode(draft.subtasks, subId);
       paint();
     } else if (e.target.closest('.te-sub-toggle')) {
-      draft.subtasks = toggleSubtaskItem(draft.subtasks, subId);
+      draft.subtasks = toggleTreeNode(draft.subtasks, subId);
       paint();
     }
   });

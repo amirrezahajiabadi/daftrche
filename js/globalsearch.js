@@ -22,6 +22,8 @@ import { openProjectHub, openProjectModal } from './projects-ui.js';
 import { getPages, createPage } from './pages-repo.js';
 import { openPageEditor } from './pages-ui.js';
 import { openTaskView } from './taskviews-ui.js';
+import { openGoalSheet } from './goal-sheet.js';
+import { collectTreeSearchText, isGoalTask } from './subtask-tree.js';
 import { cycleThemeRing } from './theme.js';
 
 const BOOKS_KEY = 'daftarche-books-meta';
@@ -178,7 +180,7 @@ function collect(query) {
       const lblNames = Array.isArray(t.labels)
         ? t.labels.map(id => { const l = labelsMap.get(id); return l ? `${l.name} #${l.name}` : ''; }).join(' ')
         : '';
-      const subText = Array.isArray(t.subtasks) ? t.subtasks.map(s => s?.text || '').join(' ') : '';
+      const subText = collectTreeSearchText(t.subtasks);
       const hay = `${t.text || ''} ${t.notes || ''} ${subText} ${proj?.name || ''} ${secName} ${lblNames} ${catLabel(t.cat)} ${P_LABEL[t.p] || ''}`;
       return hit(hay, q) || (qNoHash && hit(lblNames, qNoHash));
     })
@@ -189,14 +191,30 @@ function collect(query) {
       key: 'tasks',
       label: 'کارها',
       icon: () => ICONS.task(16),
-      items: tasks.map(t => ({
-        title: t.text || 'کار بدون عنوان',
-        chips: taskMetaChips(t, today, projMap, labelsMap),
-        run: () => {
-          window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }));
-          setTimeout(() => flashTask(t.id), 90);
-        },
-      })),
+      items: tasks.map(t => {
+        let matchedNodeId = null;
+        if (!hit(t.text || '', q) && Array.isArray(t.subtasks)) {
+          for (const l of t.subtasks) {
+            if (hit(`${l?.text || ''} ${l?.notes || ''}`, q)) { matchedNodeId = l.id; break; }
+            for (const c of (l?.children || [])) {
+              if (hit(`${c?.text || ''} ${c?.notes || ''}`, q)) { matchedNodeId = c.id; break; }
+            }
+            if (matchedNodeId) break;
+          }
+        }
+        return {
+          title: t.text || 'کار بدون عنوان',
+          chips: taskMetaChips(t, today, projMap, labelsMap),
+          run: () => {
+            window.dispatchEvent(new CustomEvent('navigate', { detail: 'tasks' }));
+            if (matchedNodeId || isGoalTask(t)) {
+              setTimeout(() => openGoalSheet(t.id, { focusNodeId: matchedNodeId }), 90);
+            } else {
+              setTimeout(() => flashTask(t.id), 90);
+            }
+          },
+        };
+      }),
     });
   }
 

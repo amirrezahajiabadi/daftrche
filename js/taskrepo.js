@@ -11,7 +11,8 @@ import { state, normalizeTask } from './state.js';
 import { saveTasks } from './store.js';
 import { notify } from './bus.js';
 import { parseDurationMin, parseTimeRange, reorderSubset, dueKeyFromOffset } from './utils.js';
-import { normalizeSubtasks, normalizeRepeat, buildNextRecurringTaskPayload } from './task-recurrence.js';
+import { normalizeRepeat, buildNextRecurringTaskPayload } from './task-recurrence.js';
+import { normalizeSubtaskTree, shouldAutoCompleteParent } from './subtask-tree.js';
 
 /**
  * Returns all active (non-deleted) tasks.
@@ -71,7 +72,11 @@ export function createTask(data = {}) {
     notify: Boolean(data.notify),
     notifiedStatus: ['none', 'soon', 'overdue'].includes(data.notifiedStatus) ? data.notifiedStatus : 'none',
     repeat: normalizeRepeat(data.repeat),
-    subtasks: normalizeSubtasks(data.subtasks),
+    kind: data.kind === 'goal' ? 'goal' : 'task',
+    autoComplete: typeof data.autoComplete === 'boolean'
+      ? data.autoComplete
+      : (data.kind === 'goal'),
+    subtasks: normalizeSubtaskTree(data.subtasks),
     courseId: typeof data.courseId === 'string' && data.courseId.trim() ? data.courseId.trim() : null,
     projectId: typeof data.projectId === 'string' && data.projectId.trim() ? data.projectId.trim() : null,
     sectionId: typeof data.sectionId === 'string' && data.sectionId.trim() ? data.sectionId.trim() : null,
@@ -171,8 +176,25 @@ export function updateTask(id, patch = {}) {
   if ('repeat' in patch) {
     task.repeat = normalizeRepeat(patch.repeat);
   }
+  let autoCompletedParent = false;
+  if ('kind' in patch) {
+    task.kind = patch.kind === 'goal' ? 'goal' : 'task';
+    if (!('autoComplete' in patch) && task.kind === 'goal' && typeof patch._keepAutoComplete === 'undefined') {
+      task.autoComplete = true;
+    }
+  }
+  if ('autoComplete' in patch) {
+    task.autoComplete = Boolean(patch.autoComplete);
+  }
   if ('subtasks' in patch) {
-    task.subtasks = normalizeSubtasks(patch.subtasks);
+    const prevSubtasks = normalizeSubtaskTree(task.subtasks);
+    const nextSubtasks = normalizeSubtaskTree(patch.subtasks);
+    task.subtasks = nextSubtasks;
+    if (!('done' in patch) && !patch._skipAutoComplete && shouldAutoCompleteParent(task, prevSubtasks, nextSubtasks)) {
+      task.done = true;
+      task.doneAt = Number(patch.doneAt) || Date.now();
+      autoCompletedParent = true;
+    }
   }
   if ('courseId' in patch) {
     task.courseId = typeof patch.courseId === 'string' && patch.courseId.trim() ? patch.courseId.trim() : null;
@@ -210,7 +232,10 @@ export function updateTask(id, patch = {}) {
     }
   }
 
-  return spawnedTask ? { ok: true, record: task, spawnedTask } : { ok: true, record: task };
+  const extra = {};
+  if (spawnedTask) extra.spawnedTask = spawnedTask;
+  if (autoCompletedParent) extra.autoCompletedParent = true;
+  return Object.keys(extra).length ? { ok: true, record: task, ...extra } : { ok: true, record: task };
 }
 
 /**

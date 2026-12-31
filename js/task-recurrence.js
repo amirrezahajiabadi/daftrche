@@ -6,6 +6,7 @@
 
 import { dayKey, shiftKey } from './utils.js';
 import { dateToJalali, jalaliDaysInMonth, jalaliToDate } from './jalali.js';
+import { hasRichFields, resetTreeDone } from './subtask-tree.js';
 
 export const REPEAT_OPTIONS = Object.freeze(['daily', 'weekly', 'monthly']);
 export const REPEAT_LABELS = Object.freeze({
@@ -156,9 +157,13 @@ export function buildNextRecurringTaskPayload(completedTask, todayStr = dayKey(n
   if (!repeat) return null;
 
   const nextDue = computeNextDueDate(completedTask.dueDate || null, repeat, todayStr);
-  const resetSubtasks = normalizeSubtasks(completedTask.subtasks).map(s => ({ ...s, done: false }));
+  const rawSubs = Array.isArray(completedTask.subtasks) ? completedTask.subtasks : [];
+  const isRich = rawSubs.some(hasRichFields) || completedTask.kind === 'goal';
+  const resetSubtasks = isRich
+    ? resetTreeDone(rawSubs)
+    : normalizeSubtasks(rawSubs).map(s => ({ ...s, done: false }));
 
-  return {
+  const payload = {
     text: String(completedTask.text || '').trim(),
     p: ['low', 'mid', 'high'].includes(completedTask.p) ? completedTask.p : 'mid',
     cat: typeof completedTask.cat === 'string' && completedTask.cat.trim() ? completedTask.cat.trim() : 'misc',
@@ -171,4 +176,9 @@ export function buildNextRecurringTaskPayload(completedTask, todayStr = dayKey(n
     subtasks: resetSubtasks,
     done: false,
   };
+  if (completedTask.kind === 'goal') {
+    payload.kind = 'goal';
+    payload.autoComplete = completedTask.autoComplete !== false;
+  }
+  return payload;
 }

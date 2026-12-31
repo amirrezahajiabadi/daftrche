@@ -3,7 +3,13 @@ import { saveTasks, requestPersistentStorage } from './store.js';
 import { taskRepo, createTask, updateTask, softDeleteTask, restoreTask, reorderTasks } from './taskrepo.js';
 import { prefersReducedMotion } from './motion.js';
 import { $, faNum, startOfToday, dueKeyFromOffset, normalizeFa, parseDurationMin, formatDuration, formatClock, parseTimeRange, reorderSubset, isOverdueTask, stepOrder } from './utils.js';
-import { toggleSubtaskItem } from './task-recurrence.js';
+import {
+  isGoalTask,
+  normalizeSubtaskTree,
+  toggleTreeNode,
+  subtaskTreeSignature,
+} from './subtask-tree.js';
+import { openGoalSheet, showGoalToast } from './goal-sheet.js';
 import {
   refreshDurChip,
   dueLabel as _dueLabel,
@@ -12,6 +18,7 @@ import {
   repeatChipHtml,
   courseChipHtml,
   subtaskChipHtml,
+  goalSummaryHtml,
   subtaskListHtml,
 } from './task-chips.js';
 export { timeRangeLabel };
@@ -60,6 +67,7 @@ export const visible = () => (Array.isArray(state.tasks) ? state.tasks : []).fil
   !t.deletedAt &&
   matches(t) &&
   (!state.noDue || !t.dueDate) &&
+  (!state.goalsOnly || isGoalTask(t)) &&
   (state.catFilter === 'all' || (t.cat || 'misc') === state.catFilter) &&
   (!state.query || normalizeFa(t.text || '').includes(normalizeFa(state.query)))
 );
@@ -109,7 +117,8 @@ const refreshDueChip = (li, task) => _refreshDueChip(li, task, formatJalaliDate)
 /* ── Build Item ── */
 function createTaskEl(task, delay = 0) {
   const li = document.createElement('li');
-  li.className = 'task' + (task.done ? ' done' : '');
+  const goalMode = isGoalTask(task);
+  li.className = 'task' + (task.done ? ' done' : '') + (goalMode ? ' is-goal' : '');
   li.dataset.id = task.id; li.dataset.p = task.p || 'mid';
   li.draggable = true; li.style.animationDelay = delay + 'ms';
   const cat = CATS.find(c => c.key === (task.cat || 'misc')) || CATS[5];
@@ -128,6 +137,7 @@ function createTaskEl(task, delay = 0) {
   const courseHtml = courseChipHtml(task);
   const repHtml = repeatChipHtml(task);
   const subChip = subtaskChipHtml(task);
+  const goalHtml = goalSummaryHtml(task);
   const subList = subtaskListHtml(task, false);
   li.innerHTML = `
     <span class="grip" aria-hidden="true">${ICONS.grip}</span>
@@ -151,6 +161,10 @@ function createTaskEl(task, delay = 0) {
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
           <span>ویرایش</span>
         </button>
+        <button type="button" class="task-menu-item item-goal" role="menuitem">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>
+          <span>${goalMode ? 'مدیریت درس‌ها و مراحل' : 'تبدیل به هدف / دوره'}</span>
+        </button>
         <button type="button" class="task-menu-item item-up" role="menuitem">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
           <span>بردن بالا</span>
@@ -169,6 +183,7 @@ function createTaskEl(task, delay = 0) {
         </button>
       </div>
     </div>
+    ${goalHtml}
     ${subList}`;
   li.querySelector('.title').textContent = task.text;
   return li;
@@ -202,6 +217,11 @@ export function updateCountersAndProgress() {
     const k = ch.dataset.cat;
     if (ch.dataset.flag === 'nodue') {
       const n = tasks.filter(t => !t.done && !t.dueDate).length;
+      cntEl.textContent = n ? faNum(n) : '';
+      return;
+    }
+    if (ch.dataset.flag === 'goals') {
+      const n = tasks.filter(t => !t.done && isGoalTask(t)).length;
       cntEl.textContent = n ? faNum(n) : '';
       return;
     }
@@ -295,6 +315,13 @@ export function updateTaskRow(li, task) {
     anchor?.insertAdjacentHTML('afterend', repHtml);
   }
 
+  const oldGoal = li.querySelector('.goal-card-summary');
+  if (oldGoal) oldGoal.remove();
+  li.classList.toggle('is-goal', isGoalTask(task));
+  const goalItemLabel = li.querySelector('.item-goal span');
+  if (goalItemLabel) goalItemLabel.textContent = isGoalTask(task) ? 'مدیریت درس‌ها و مراحل' : 'تبدیل به هدف / دوره';
+  const nextGoalHtml = goalSummaryHtml(task);
+
   const oldSubList = li.querySelector('.subtask-list');
   const wasExpanded = Boolean(oldSubList && !oldSubList.hidden);
   if (oldSubList) oldSubList.remove();
@@ -307,8 +334,9 @@ export function updateTaskRow(li, task) {
     anchor?.insertAdjacentHTML('afterend', subChipHtml);
     const chipEl = li.querySelector('.sub-chip');
     if (chipEl) chipEl.setAttribute('aria-expanded', String(wasExpanded));
-    li.insertAdjacentHTML('beforeend', subtaskListHtml(task, wasExpanded));
   }
+  if (nextGoalHtml) li.insertAdjacentHTML('beforeend', nextGoalHtml);
+  if (subChipHtml) li.insertAdjacentHTML('beforeend', subtaskListHtml(task, wasExpanded));
 }
 
 /* ── Chunked Rendering (Infinite Scroll) for Large Lists ──
@@ -384,11 +412,11 @@ export function renderList(force = false) {
   if (!lEl || typeof document === 'undefined') return;
   const rows = visible();
   const currentSig = [
-    state.filter, state.catFilter, state.noDue, state.query,
+    state.filter, state.catFilter, state.noDue, state.goalsOnly, state.query,
     rows.length,
     rows.map(t => {
-      const subs = Array.isArray(t.subtasks) ? t.subtasks.map(s => `${s.id}:${s.done ? 1 : 0}:${s.text || ''}`).join(';') : '';
-      return `${t.id}:${t.done ? 1 : 0}:${t.p || 'mid'}:${t.cat || 'misc'}:${t.dueDate || ''}:${t.durationMin || ''}:${t.timeFrom ?? ''}:${t.timeTo ?? ''}:${t.courseId || ''}:${t.notify ? 1 : 0}:${t.repeat || ''}:${t.text || ''}:${subs}`;
+      const subs = subtaskTreeSignature(t.subtasks);
+      return `${t.id}:${t.kind || 'task'}:${t.done ? 1 : 0}:${t.p || 'mid'}:${t.cat || 'misc'}:${t.dueDate || ''}:${t.durationMin || ''}:${t.timeFrom ?? ''}:${t.timeTo ?? ''}:${t.courseId || ''}:${t.notify ? 1 : 0}:${t.repeat || ''}:${t.text || ''}:${subs}`;
     }).join(',')
   ].join('|');
 
@@ -443,6 +471,7 @@ export function updateEmpty() {
       : !tasks.length ? 'فعلاً کاری روی میز نیست.'
       : state.catFilter !== 'all' ? `توی دستهٔ «${CATS.find(c => c.key === state.catFilter)?.label}» کاری نیست.`
       : state.noDue ? 'کار بدون مهلتی پیدا نشد.'
+      : state.goalsOnly ? 'هنوز هدف یا دوره‌ای ثبت نکرده‌ای.'
       : state.filter === 'overdue' ? 'هیچ کاری عقب نیفتاده. آفرین.'
       : state.filter === 'done' ? 'هنوز کاری را تمام نکرده‌ای.'
       : allDone ? 'همهٔ کارهات انجام شده.'
@@ -494,11 +523,12 @@ function toggleTask(li, task) {
 }
 
 /* Shared creation used by the Tasks form and the Today quick add */
-export function addTask(text, p = 'mid', cat = 'misc', dueDate, durationMin = null, time = null) {
+export function addTask(text, p = 'mid', cat = 'misc', dueDate, durationMin = null, time = null, extra = {}) {
   const res = createTask({
     text, p, cat, dueDate, durationMin,
     timeFrom: time && time.from,
     timeTo: time && time.to,
+    ...extra,
   });
   tryPersistStorage();
   return res.record;
@@ -871,13 +901,45 @@ export function initTasks() {
         chip.setAttribute('aria-expanded', String(!nextHidden));
       }
     }
-    else if (e.target.closest('.subtask-toggle')) {
-      const btn = e.target.closest('.subtask-toggle');
+    else if (e.target.closest('.subtask-toggle') || e.target.closest('.goal-next-check')) {
+      const btn = e.target.closest('.subtask-toggle, .goal-next-check');
       const subId = btn.dataset.subId;
       if (subId) {
-        updateTask(task.id, { subtasks: toggleSubtaskItem(task.subtasks, subId) });
+        const prevSubs = normalizeSubtaskTree(task.subtasks);
+        const prevDone = Boolean(task.done);
+        const res = updateTask(task.id, { subtasks: toggleTreeNode(task.subtasks, subId) });
+        if (res.autoCompletedParent) {
+          recordDay();
+          rememberDone();
+          confetti();
+          showGoalToast(`آفرین! «${task.text}» کامل شد`, () => {
+            updateTask(task.id, { subtasks: prevSubs, done: prevDone, _skipAutoComplete: true, _skipRecurSpawn: true });
+            renderList(true);
+            updateCountersAndProgress();
+          });
+        }
         updateTaskRow(li, task);
+        updateCountersAndProgress();
+        if (res.spawnedTask) renderList(true);
+        else if (res.autoCompletedParent && !matches(task)) setTimeout(() => hideFromView(li), 750);
       }
+    }
+    else if (e.target.closest('.goal-open-btn')) {
+      openGoalSheet(task.id, { opener: e.target.closest('.goal-open-btn') });
+    }
+    else if (e.target.closest('.goal-next-focus')) {
+      const btn = e.target.closest('.goal-next-focus');
+      openFocus(task.id, {
+        nodeId: btn.dataset.focusNode || null,
+        label: btn.dataset.focusLabel || null,
+        durationMin: Number(btn.dataset.focusDur) || null,
+      });
+    }
+    else if (e.target.closest('.item-goal')) {
+      const menu = li.querySelector('.task-menu');
+      if (menu) menu.hidden = true;
+      li.classList.remove('menu-open');
+      openGoalSheet(task.id, { promoteToGoal: true, opener: li.querySelector('.task-more-btn') });
     }
     else if (e.target.closest('.task-more-btn')) {
       const wrap = e.target.closest('.task-menu-wrap');
@@ -1278,6 +1340,31 @@ export function initAddForm() {
     });
   }
 
+  const kindSeg = $('#addKindSeg');
+  const taskInputEl = $('#taskInput');
+  const syncKindUI = () => {
+    if (!kindSeg) return;
+    kindSeg.querySelectorAll('.add-kind-btn').forEach(b => {
+      const on = b.dataset.kind === (state.selKind || 'task');
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', String(on));
+    });
+    if (taskInputEl) {
+      taskInputEl.placeholder = state.selKind === 'goal'
+        ? 'عنوان هدف یا دوره (مثلاً زبان انگلیسی)…'
+        : 'یه کار جدید بنویس…';
+    }
+  };
+  if (kindSeg) {
+    kindSeg.addEventListener('click', e => {
+      const b = e.target.closest('.add-kind-btn');
+      if (!b) return;
+      state.selKind = b.dataset.kind === 'goal' ? 'goal' : 'task';
+      syncKindUI();
+      taskInputEl?.focus();
+    });
+  }
+
   $('#priRow').addEventListener('click', e => {
     const b = e.target.closest('button[data-p]'); if (!b) return;
     document.querySelector('.pri-row .sel')?.classList.remove('sel');
@@ -1444,7 +1531,12 @@ export function initAddForm() {
     const catVal = parsed.cat || (state.catFilter !== 'all' ? state.catFilter : 'misc');
     const durVal = parsed.durationMin !== null ? parsed.durationMin : state.selDur;
     const timeSpan = (parsed.timeFrom !== null && parsed.timeTo !== null) ? { from: parsed.timeFrom, to: parsed.timeTo } : null;
-    const task = addTask(text, state.selPri, catVal, dueVal, durVal, timeSpan);
+    const isNewGoal = state.selKind === 'goal';
+    const task = addTask(text, state.selPri, catVal, dueVal, durVal, timeSpan, isNewGoal ? { kind: 'goal', autoComplete: true } : {});
+    if (isNewGoal) {
+      state.selKind = 'task';
+      syncKindUI();
+    }
     const addBtn = e.currentTarget.querySelector('.add-btn');
     if (addBtn) {
       addBtn.classList.remove('add-pop');
@@ -1468,5 +1560,8 @@ export function initAddForm() {
     for (const key of ['due', 'dur']) if (fromText[key]) resetDetail(key);
     // Hide the clear-search button
     const sc = $('#searchClear'); if (sc) sc.hidden = true;
+    if (isNewGoal && task?.id) {
+      setTimeout(() => openGoalSheet(task.id), 40);
+    }
   });
 }
