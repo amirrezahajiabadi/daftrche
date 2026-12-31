@@ -968,7 +968,9 @@ function initDropImport() {
   const overlay = $('#shelfDropOverlay');
   if (!page || !overlay) return;
   let dragDepth = 0;
-  const hasFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
+  const hasFiles = e =>
+    !document.body.classList.contains('reader-immersive') &&
+    Array.from(e.dataTransfer?.types || []).includes('Files');
   const show = on => { overlay.hidden = !on; };
   page.addEventListener('dragenter', e => {
     if (!hasFiles(e)) return;

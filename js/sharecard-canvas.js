@@ -2,32 +2,42 @@
    Pure geometry, WCAG contrast nudging, text fitting, and vector icon glyphs
    shared by js/sharecard.js. */
 
-export const SIZE = 1080;            // the square card, and the width of every card
+export const SIZE = 1080;            // width of every card and square height
+export const PORTRAIT_H = 1350;      // the 4:5 feed card
 export const STORY_H = 1920;         // the 9:16 stories card
-export const PAD = 72;               // the paper margin around the card
-export const IN = 46;                // content inset from the card's edge
-export const R = 56;                 // the card's corner radius
+export const PAD = 60;               // the paper margin around the card
+export const IN = 52;                // content inset from the card's edge
+export const R = 52;                 // the card's corner radius
 export const HAIRLINE = 8;           // the accent line under the card's top edge
 
 export const FONT_UI = "'Estedad', system-ui, sans-serif";
 export const FONT_MAD = "'Estedad Mad', 'Estedad', system-ui, sans-serif";
 
 /* ── Geometry ──
-   One shape per layout, decided here and nowhere else: a block never measures
-   the paper itself, it is handed the box it lives in. */
-export function dimsFor(layout) {
+   One shape per aspect ratio, decided here and nowhere else. Legacy layout
+   keys ('classic', 'hero', 'dense') still resolve cleanly for callers. */
+export function dimsFor(aspect = '4:5') {
   const W = SIZE;
-  const H = layout === 'dense' ? STORY_H : SIZE;
-  const cardTop = PAD;
-  const cardBottom = H - PAD;
-  const left = PAD + IN;
-  const right = W - PAD - IN;
+  let H = PORTRAIT_H;
+  if (aspect === '1:1' || aspect === 'classic' || aspect === 'hero') H = SIZE;
+  else if (aspect === '9:16' || aspect === 'dense') H = STORY_H;
+  else if (aspect === '4:5') H = PORTRAIT_H;
+  const pad = H > PORTRAIT_H ? 56 : PAD;
+  const inset = H === SIZE ? 48 : IN;
+  const cardTop = pad;
+  const cardBottom = H - pad;
+  const left = pad + inset;
+  const right = W - pad - inset;
   return {
-    W, H, pad: PAD, left, right,
+    W, H, pad, inset, left, right,
     cw: right - left,
     cx: W / 2,
     cardTop, cardBottom,
+    cardW: W - 2 * pad,
+    cardH: H - 2 * pad,
     portrait: H > SIZE,
+    story: H >= STORY_H,
+    ratio: H === STORY_H ? '9:16' : (H === PORTRAIT_H ? '4:5' : '1:1'),
   };
 }
 
@@ -126,6 +136,36 @@ export const strokeRound = (ctx, x, y, w, h, r, color, lw = 2) => {
   ctx.strokeStyle = color;
   ctx.stroke();
 };
+
+export function drawSoftGlow(ctx, cx, cy, radius, colorStr, opacity = 0.22) {
+  const c = parseColor(colorStr);
+  if (!c) return;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+  g.addColorStop(0, cssColor(alpha(c, opacity)));
+  g.addColorStop(0.55, cssColor(alpha(c, opacity * 0.35)));
+  g.addColorStop(1, cssColor(alpha(c, 0)));
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+export function drawDotGrid(ctx, x, y, w, h, step, radius, colorStr, opacity = 0.16) {
+  const c = parseColor(colorStr);
+  if (!c) return;
+  ctx.save();
+  ctx.fillStyle = cssColor(alpha(c, opacity));
+  for (let py = y + step / 2; py < y + h; py += step) {
+    for (let px = x + step / 2; px < x + w; px += step) {
+      ctx.beginPath();
+      ctx.arc(px, py, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
 
 export function fitText(ctx, str, maxW) {
   if (ctx.measureText(str).width <= maxW) return str;

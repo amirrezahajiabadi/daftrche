@@ -165,134 +165,351 @@
    the dark comes out dark.   The palettes themselves live once, in css/base.css — both the interface's
    themes and the card's templates are cut from that one table. */
 
-/* ── Share card panel ──
-   The dialog is an overlay now (the app's own centred component), so the scrim
-   behind it — dimmed, and blurred where the browser can — comes from
-   css/overlays.css and the panel can never land on the tab bar. Everything that
-   belongs to this dialog alone is here: a compact panel, a small preview, two
-   buttons. As a full-width sheet it used to fill the viewport and make a square
-   card read as a page; bounded and centred, the card is what the eye lands on. */
-.share-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-xl);
-  width:100%;max-width:390px;max-height:min(86dvh,700px);display:flex;flex-direction:column;overflow:hidden;
-  box-shadow:var(--shadow-2);animation:popCard var(--duration-base) var(--ease-out)}
-.share-panel .sheet-head{padding:12px 14px}
-.share-body{overflow:auto;padding:12px 14px 0;display:flex;flex-direction:column;gap:10px;overscroll-behavior-y:contain}
-/* The preview never gives up room: it is the card, and a card squeezed under a
-   row of settings would spill over it. The body scrolls instead. */
-/* The card keeps the top of the panel while its settings are scrolled under
-   it: every choice can then be judged against the card it changes rather than
-   against a memory of it, which is the whole point of a live preview. */
-.share-preview{position:sticky;top:0;z-index:2;display:grid;place-items:center;flex:0 0 auto;padding:10px;background:var(--bg);
-  border:1px solid var(--border);border-radius:var(--radius-sm)}
-.share-preview img{display:block;width:auto;height:auto;max-width:min(100%,300px);
-  max-height:min(34dvh,300px);border-radius:10px;box-shadow:var(--shadow-1);
-  transition:opacity var(--duration-fast)}
-/* The card's shape is the choice, so the preview wears it: a square card gets a
-   square preview, a story gets the tall one it will be posted as. The height cap
-   is what does it — the width follows the ratio from there. */
-.share-panel[data-card-layout="hero"] .share-preview img{max-width:min(100%,280px);max-height:min(32dvh,280px)}
-.share-panel[data-card-layout="dense"] .share-preview img{max-width:min(100%,210px);max-height:min(42dvh,400px)}
-@media (max-width:480px), (max-height:720px){
-  .share-preview img{max-height:28dvh;object-fit:contain}
-  .share-panel[data-card-layout="hero"] .share-preview img{max-height:26dvh}
-  .share-panel[data-card-layout="dense"] .share-preview img{max-height:30dvh}
+/* ═══ Share Card Studio (2-column Lab Workspace / Responsive Sheet) ═══ */
+.share-panel{
+  background:var(--surface-elevated);border:var(--ios-hairline);
+  border-radius:26px;width:100%;max-width:960px;height:min(86dvh,720px);
+  display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:var(--shadow-2);animation:popCard var(--duration-base) var(--ease-out);
+  box-sizing:border-box;
 }
-/* A new card rises into place. The picture is replaced, not cross-faded — two
-   bitmaps of the same card would blend into a third card that was never drawn —
-   so the motion is on the frame it lands in. */
+.share-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:16px 20px;border-block-end:1px solid var(--ios-sep);flex-shrink:0;
+}
+.share-head-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.share-head-text strong{font-size:16px;font-weight:800;color:var(--color-text-primary);line-height:1.3}
+.share-head-text span{font-size:12px;color:var(--color-text-muted)}
+.share-close{
+  width:38px;height:38px;min-width:38px;padding:0;border-radius:50%;
+  border:var(--ios-hairline);background:var(--chip-bg);color:var(--color-text-secondary);
+  display:grid;place-items:center;cursor:pointer;flex-shrink:0;
+  transition-property:background-color,color,transform;transition-duration:var(--duration-fast);
+}
+.share-close:hover{background:var(--chip-bg-hover);color:var(--color-text-primary)}
+.share-close:active{transform:scale(.94)}
+.share-close .ico{width:17px;height:17px;stroke-width:2.2}
+.share-close:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+
+.share-studio{
+  flex:1;min-height:0;display:grid;
+  grid-template-columns:minmax(0,1fr) 390px;overflow:hidden;
+}
+
+/* Stage Column */
+.share-stage{
+  display:flex;flex-direction:column;min-height:0;min-width:0;
+  background:var(--color-bg);border-inline-end:1px solid var(--ios-sep);
+  padding:14px 18px 16px;gap:12px;box-sizing:border-box;
+}
+.share-stage-top{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;flex-shrink:0;
+}
+.share-range-bar{
+  display:inline-flex;align-items:center;gap:2px;padding:3px;
+  background:var(--chip-bg);border-radius:12px;max-width:100%;overflow-x:auto;scrollbar-width:none;
+}
+.share-range-bar::-webkit-scrollbar{display:none}
+.share-range-bar[hidden]{display:none!important}
+.share-range-btn{
+  border:1px solid transparent;background:transparent;color:var(--color-text-secondary);
+  font-family:var(--font-ui);font-size:12px;font-weight:600;
+  min-height:30px;padding:0 11px;border-radius:9px;cursor:pointer;white-space:nowrap;
+  transition-property:background-color,color,border-color;transition-duration:var(--duration-fast);
+}
+.share-range-btn:hover{color:var(--color-text-primary)}
+.share-range-btn.on{
+  background:var(--surface-elevated);color:var(--color-accent-text);
+  border-color:var(--color-border);font-weight:700;
+}
+.share-dims-badge{
+  font-size:11px;font-weight:600;color:var(--color-text-muted);
+  background:var(--chip-bg);padding:4px 9px;border-radius:var(--radius-pill);
+  font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0;
+}
+
+.share-preview{
+  flex:1;min-height:0;position:relative;overflow:hidden;
+}
+.share-preview img{
+  position:absolute;inset:0;margin:auto;
+  display:block;max-width:calc(100% - 8px);max-height:calc(100% - 8px);
+  width:auto;height:auto;object-fit:contain;border-radius:16px;
+  box-shadow:var(--shadow-2);transition:opacity var(--duration-fast);
+}
+.share-preview .share-spinner{
+  position:absolute;inset:0;margin:auto;
+}
 .share-preview img.is-new{animation:cardIn var(--duration-base) var(--ease-out)}
-@keyframes cardIn{from{opacity:.35;transform:scale(.985)}}
+@keyframes cardIn{from{opacity:.4;transform:scale(.98)}}
 .share-preview img[hidden],.share-spinner[hidden]{display:none}
-/* While the next template is being painted the card that is still on screen
-   dims: the preview says «not final» without taking away what the reader chose. */
-.share-panel.is-busy .share-preview img{opacity:.4}
-.share-spinner{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--border);
-  border-top-color:var(--accent);animation:shareSpin 1s linear infinite}
+.share-panel.is-busy .share-preview img{opacity:.45}
+.share-spinner{
+  width:28px;height:28px;border-radius:50%;border:2.5px solid var(--color-border);
+  border-top-color:var(--color-accent);animation:shareSpin .9s linear infinite;
+}
 @keyframes shareSpin{to{transform:rotate(360deg)}}
-/* The two deliveries never scroll away: the panel is taller than the phone it
-   opens on, and «send it» should not have to be chased to the bottom of a form.
-   Its own padding is the panel's bottom inset, so the sticky edge lands flush. */
-.share-footer{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:8px;
-  margin-top:4px;padding:10px 0 14px;background:var(--surface);border-top:1px solid var(--color-border)}
-.share-footer:has(.share-note:empty){gap:0}
-.share-note{margin:0;font-size:11.5px;line-height:1.8;color:var(--muted)}
+
+.share-footer{display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.share-note{margin:0;font-size:11.5px;line-height:1.6;color:var(--color-text-muted);text-align:center}
 .share-note:empty{display:none}
 .share-actions{display:flex;gap:8px}
-.share-actions button{flex:1;min-height:46px;border-radius:var(--radius-sm);font-family:var(--font-ui);
-  font-size:13.5px;font-weight:600;cursor:pointer;transition:transform var(--duration-fast)}
-.share-actions button:active{transform:translateY(1px)}
-.share-go{border:none;background:var(--accent);color:var(--color-text-on-accent)}
-.share-go[hidden]{display:none}
-.share-ghost{border:1.5px solid var(--border);background:transparent;color:var(--text)}
-.share-go:focus-visible,.share-ghost:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.share-actions button{
+  min-height:44px;border-radius:13px;font-family:var(--font-ui);
+  font-size:13px;font-weight:700;cursor:pointer;padding:0 16px;
+  transition-property:transform,opacity,background-color,border-color,color;
+  transition-duration:var(--duration-fast);white-space:nowrap;
+}
+.share-actions button:active{transform:scale(.97)}
+.share-go{flex:1.2;border:none;background:var(--color-accent);color:var(--color-text-on-accent)}
+.share-go[hidden]{display:none!important}
+.share-ghost{flex:1;border:var(--ios-hairline);background:var(--surface-elevated);color:var(--color-text-primary)}
+.share-ghost:hover{background:var(--chip-bg)}
+.share-copy{border:var(--ios-hairline);background:var(--chip-bg);color:var(--color-text-secondary);flex:0 0 auto;min-width:74px}
+.share-copy:hover{background:var(--chip-bg-hover);color:var(--color-text-primary)}
+.share-copy.is-copied{background:color-mix(in srgb,var(--color-success) 15%,var(--surface-elevated));color:var(--color-success);border-color:color-mix(in srgb,var(--color-success) 40%,transparent)}
+.share-actions button:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
 
-/* ── The template picker ──
-   The rows themselves are the shared picker (components2.css, js/chipgroup.js);
-   the dialog only stacks them. Each field is a label over a grid, and the
-   numbers field carries a count and one line of explanation — a row that takes
-   several answers has to say how many it holds before the reader finds out by
-   tapping.
+/* Controls Column */
+.share-controls{
+  display:flex;flex-direction:column;min-height:0;min-width:0;
+  background:var(--surface-elevated);padding:14px 16px 0;box-sizing:border-box;
+}
+.share-tabs{
+  display:flex;gap:3px;padding:3px;background:var(--chip-bg);
+  border-radius:13px;flex-shrink:0;margin-block-end:12px;
+}
+.share-tab{
+  flex:1;min-height:36px;border:1px solid transparent;background:transparent;
+  color:var(--color-text-secondary);font-family:var(--font-ui);font-size:12.5px;font-weight:600;
+  border-radius:10px;cursor:pointer;white-space:nowrap;
+  transition-property:background-color,color,border-color;transition-duration:var(--duration-fast);
+}
+.share-tab[hidden]{display:none!important}
+.share-tab:hover{color:var(--color-text-primary)}
+.share-tab.on{
+  background:var(--surface-elevated);color:var(--color-accent-text);
+  border-color:var(--color-border);font-weight:700;
+}
+.share-tabs-body{
+  flex:1;min-height:0;overflow-y:auto;padding-block-end:18px;
+  scrollbar-width:thin;overscroll-behavior-y:contain;
+}
+.share-tabs-body::-webkit-scrollbar{width:5px}
+.share-tabs-body::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--color-border-strong) 75%,transparent);border-radius:99px}
+.share-pane{display:flex;flex-direction:column;gap:18px}
+.share-pane[hidden]{display:none!important}
 
-   The label goes over its row, not beside it. A label column costs width that
-   the chips then pay for by wrapping a two-word choice onto two lines, which is
-   what turned this panel into a ragged column of half-empty pills; given the
-   whole width, every choice is one line and every row lines up with the one
-   above it. The column count is per field (data-cols), because the answers are
-   read as a set: a shape has three, a palette four, an accent three, and the
-   numbers two — the numbers being the only long labels of the four. */
-.share-style{display:flex;flex-direction:column;gap:14px}
-.share-style .pick-field{display:block}
-/* The birthday card has no layouts and no numbers to pick, so those rows are
-   taken out of the dialog entirely rather than shown with nothing to choose. */
-.share-style .pick-field[hidden]{display:none}
-.share-style .pick-head{display:flex;align-items:center;gap:8px;margin-bottom:7px}
-.share-style .pick-label{font-size:12px;font-weight:700;color:var(--text)}
-.share-style .pick-row{display:grid;gap:6px;grid-template-columns:repeat(2,1fr)}
-.share-style .pick-field[data-cols="3"] .pick-row{grid-template-columns:repeat(3,1fr)}
-.share-style .pick-field[data-cols="4"] .pick-row{grid-template-columns:repeat(4,1fr)}
-/* One line per chip, always: a choice that wraps reads as two choices. Overflow
-   is clipped rather than shown over the neighbour if a label is ever longer
-   than its track. */
-.share-style .pick-chip{justify-content:center;width:100%;min-width:0;min-height:42px;padding:0 8px;
-  gap:6px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.share-style .pick-dot{width:12px;height:12px}
-/* A chosen chip carries the accent in its ring and its tint, and the label in the
-   reader's own ink. The shared chip paints its label with the accent itself, and
-   on the light palettes that lands at 2.5:1 against the very tint it sits on —
-   under AA for a 12px label, and worse on the filled control below. The card
-   engine already answers this per palette by measuring the paper; the panel
-   answers it by not putting the accent in the text at all. */
-.share-style .pick-chip.sel{color:var(--text);background:var(--accent-soft);border-color:var(--color-accent)}
+/* Field Blocks */
+.st-field{display:flex;flex-direction:column;gap:8px}
+.st-field[hidden]{display:none!important}
+.st-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.st-label{font-size:12.5px;font-weight:700;color:var(--color-text-primary)}
+.st-count{font-size:11.5px;font-weight:600;color:var(--color-text-muted);font-variant-numeric:tabular-nums}
+.st-hint{margin:0;font-size:11.5px;line-height:1.65;color:var(--color-text-muted)}
 
-/* The shape row is a segmented control rather than three pills: the answers are
-   exclusive, adjacent, and one of them is always on — a track with a filled
-   segment says exactly that and needs no dot to say which one. */
-.share-style .pick-field.is-seg .pick-row{gap:2px;padding:3px;border:1.5px solid var(--color-border);
-  border-radius:var(--radius-pill);background:var(--color-bg)}
-.share-style .pick-field.is-seg .pick-chip{min-height:36px;border:none;background:transparent}
-.share-style .pick-field.is-seg .pick-chip .pick-dot{display:none}
-.share-style .pick-field.is-seg .pick-chip.sel{background:var(--accent-soft);color:var(--text);
-  box-shadow:inset 0 0 0 1.5px var(--color-accent)}
-.share-style .pick-field.is-seg .pick-chip:focus-visible{outline-offset:-2px}
+/* Aspect Ratio Picker */
+.st-aspect-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.st-aspect-btn{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  min-height:66px;padding:8px;border-radius:14px;
+  border:var(--ios-hairline);background:var(--chip-bg);
+  color:var(--color-text-secondary);font-family:var(--font-ui);font-size:12px;font-weight:600;
+  cursor:pointer;transition-property:background-color,color,border-color,transform;
+  transition-duration:var(--duration-fast);
+}
+.st-aspect-btn:hover{color:var(--color-text-primary);background:var(--chip-bg-hover)}
+.st-aspect-btn.on{
+  background:var(--color-accent-soft);color:var(--color-accent-text);
+  border-color:color-mix(in srgb,var(--color-accent) 45%,transparent);font-weight:700;
+}
+.st-aspect-glyph{
+  display:block;border:1.8px solid currentColor;border-radius:4px;opacity:.85;
+}
+.st-aspect-glyph.is-4-5{width:18px;height:22px}
+.st-aspect-glyph.is-1-1{width:20px;height:20px}
+.st-aspect-glyph.is-9-16{width:14px;height:24px}
 
-.share-style .pick-hint{margin:8px 0 0}
-.pick-hint{font-size:11px;line-height:1.9;color:var(--muted)}
+/* Template Wireframe Cards */
+.st-template-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.st-tpl-card{
+  display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:start;
+  padding:12px;border-radius:16px;border:var(--ios-hairline);background:var(--chip-bg);
+  color:var(--color-text-primary);font-family:var(--font-ui);cursor:pointer;
+  transition-property:background-color,border-color,transform;transition-duration:var(--duration-fast);
+}
+.st-tpl-card:hover{background:var(--chip-bg-hover)}
+.st-tpl-card.on{
+  background:var(--color-accent-soft);
+  border-color:color-mix(in srgb,var(--color-accent) 45%,transparent);
+}
+.st-tpl-card strong{font-size:13px;font-weight:700}
+.st-tpl-card.on strong{color:var(--color-accent-text)}
+.st-tpl-card small{font-size:11px;color:var(--color-text-muted);line-height:1.4}
+.st-tpl-wire{
+  width:100%;height:34px;border-radius:9px;background:var(--surface-elevated);
+  border:var(--ios-hairline);padding:6px 8px;box-sizing:border-box;
+  display:flex;flex-direction:column;justify-content:center;gap:4px;
+}
+.st-tpl-wire i{display:block;height:4px;border-radius:99px;background:color-mix(in srgb,var(--color-text-muted) 35%,transparent)}
+.st-tpl-card.on .st-tpl-wire i:first-child{background:var(--color-accent)}
+.st-tpl-wire.is-editorial i:nth-child(1){width:62%}
+.st-tpl-wire.is-editorial i:nth-child(2){width:88%;height:6px;opacity:.55}
+.st-tpl-wire.is-editorial i:nth-child(3){width:45%}
+.st-tpl-wire.is-poster{align-items:center}
+.st-tpl-wire.is-poster i:nth-child(1){width:46%;height:9px}
+.st-tpl-wire.is-poster i:nth-child(2){width:64%}
+.st-tpl-wire.is-poster i:nth-child(3){display:none}
+.st-tpl-wire.is-analytics{flex-direction:row;align-items:flex-end;justify-content:space-between;gap:5px}
+.st-tpl-wire.is-analytics i{width:28%;border-radius:4px}
+.st-tpl-wire.is-analytics i:nth-child(1){height:45%}
+.st-tpl-wire.is-analytics i:nth-child(2){height:100%}
+.st-tpl-wire.is-analytics i:nth-child(3){height:70%}
+.st-tpl-wire.is-companion{align-items:center}
+.st-tpl-wire.is-companion i:nth-child(1){width:12px;height:12px;border-radius:50%}
+.st-tpl-wire.is-companion i:nth-child(2){width:70%;height:6px}
+.st-tpl-wire.is-companion i:nth-child(3){display:none}
 
-/* Four palettes across is right on the panel's own width and wrong on a small
-   phone: measured at its narrowest the row still fits at 375px but with no room
-   left for a label a pixel longer, so the line breaks in two below 380px — one
-   extra row, every name whole. */
-@media (max-width:380px){
-  .share-style .pick-field[data-cols="4"] .pick-row{grid-template-columns:repeat(2,1fr)}
+/* Generic Chip Grids & Segmented Controls */
+.st-chip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.st-chip{
+  min-height:38px;padding:0 10px;border-radius:11px;border:var(--ios-hairline);
+  background:var(--chip-bg);color:var(--color-text-secondary);
+  font-family:var(--font-ui);font-size:12px;font-weight:600;cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition-property:background-color,color,border-color;transition-duration:var(--duration-fast);
+}
+.st-chip:hover{background:var(--chip-bg-hover);color:var(--color-text-primary)}
+.st-chip.on{
+  background:var(--color-accent-soft);color:var(--color-accent-text);
+  border-color:color-mix(in srgb,var(--color-accent) 42%,transparent);font-weight:700;
 }
 
-/* The narrowest phones fit every row already, but only just: the longest label
-   sits flush against its chip's padding. A smaller face and a thinner pad buy
-   back the difference, so a label that grows — a translation, a wider font, a
-   reader with larger text — still has somewhere to go. */
-@media (max-width:360px){
-  .share-style .pick-chip{padding:0 6px;gap:5px;font-size:11.5px}
-  .share-style .pick-box{width:17px;height:17px;border-radius:5px}
+.st-seg{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;
+  background:var(--chip-bg);padding:3px;border-radius:12px;
+}
+.st-seg-btn{
+  min-height:34px;border:1px solid transparent;border-radius:9px;
+  background:transparent;color:var(--color-text-secondary);
+  font-family:var(--font-ui);font-size:12px;font-weight:600;cursor:pointer;
+}
+.st-seg-btn.on{
+  background:var(--surface-elevated);color:var(--color-accent-text);
+  border-color:var(--color-border);font-weight:700;
+}
+
+/* Metric Tiles with Live Numbers & Order Badge */
+.st-metrics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.st-metric-tile{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  min-height:42px;padding:0 10px;border-radius:12px;
+  border:var(--ios-hairline);background:var(--chip-bg);
+  color:var(--color-text-secondary);font-family:var(--font-ui);
+  font-size:12px;font-weight:600;cursor:pointer;position:relative;
+  transition-property:background-color,color,border-color;transition-duration:var(--duration-fast);
+}
+.st-metric-tile:hover{background:var(--chip-bg-hover);color:var(--color-text-primary)}
+.st-metric-tile.on{
+  background:var(--color-accent-soft);color:var(--color-accent-text);
+  border-color:color-mix(in srgb,var(--color-accent) 42%,transparent);
+}
+.st-metric-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.st-metric-val{
+  font-size:11.5px;font-weight:700;color:var(--color-text-primary);
+  font-variant-numeric:tabular-nums;flex-shrink:0;opacity:.82;
+}
+.st-metric-tile.on .st-metric-val{color:var(--color-accent-text);opacity:1}
+
+/* Accent Dots */
+.st-accent-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.st-accent-dot{
+  width:34px;height:34px;border-radius:50%;padding:3px;border:2px solid transparent;
+  background:transparent;cursor:pointer;display:grid;place-items:center;
+  transition-property:border-color,transform;transition-duration:var(--duration-fast);
+}
+.st-accent-dot:hover{transform:scale(1.08)}
+.st-accent-dot.on{border-color:var(--color-accent)}
+.st-dot-fill{display:block;width:100%;height:100%;border-radius:50%;border:1px solid color-mix(in srgb,var(--color-text-primary) 12%,transparent)}
+
+/* Visual Theme Swatch Grid */
+.st-swatch-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.st-swatch{
+  display:flex;align-items:center;gap:7px;min-height:38px;padding:4px 8px;
+  border-radius:11px;border:var(--ios-hairline);background:var(--chip-bg);
+  color:var(--color-text-secondary);font-family:var(--font-ui);font-size:11.5px;font-weight:600;
+  cursor:pointer;min-width:0;
+  transition-property:background-color,color,border-color;transition-duration:var(--duration-fast);
+}
+.st-swatch:hover{background:var(--chip-bg-hover);color:var(--color-text-primary)}
+.st-swatch.on{
+  background:var(--color-accent-soft);color:var(--color-accent-text);
+  border-color:color-mix(in srgb,var(--color-accent) 45%,transparent);font-weight:700;
+}
+.st-swatch-chip{
+  width:16px;height:16px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,var(--card-accent,var(--color-accent)) 50%,var(--card-surface,var(--color-surface)) 50%);
+  border:1px solid color-mix(in srgb,var(--color-text-primary) 16%,transparent);
+}
+.st-swatch-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* iOS-style Section Toggle Switches */
+.st-toggles{
+  display:flex;flex-direction:column;background:var(--chip-bg);
+  border-radius:14px;overflow:hidden;
+}
+.st-toggle-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 12px;cursor:pointer;
+}
+.st-toggle-row + .st-toggle-row{border-block-start:1px solid var(--ios-sep)}
+.st-toggle-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.st-toggle-text strong{font-size:12.5px;font-weight:600;color:var(--color-text-primary)}
+.st-toggle-text small{font-size:11px;color:var(--color-text-muted);line-height:1.4}
+.st-switch{
+  -webkit-appearance:none;appearance:none;position:relative;flex-shrink:0;
+  width:42px;height:24px;border-radius:99px;
+  background:color-mix(in srgb,var(--color-border-strong) 85%,transparent);
+  cursor:pointer;transition:background-color var(--duration-fast);margin:0;
+}
+.st-switch::after{
+  content:'';position:absolute;top:3px;inset-inline-start:3px;
+  width:18px;height:18px;border-radius:50%;background:var(--surface-elevated);
+  transition:inset-inline-start var(--duration-fast) var(--ease-out);
+  box-shadow:0 1px 3px color-mix(in srgb,var(--color-text-primary) 20%,transparent);
+}
+.st-switch:checked{background:var(--color-accent)}
+.st-switch:checked::after{inset-inline-start:21px}
+.st-switch:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+
+.st-text-input{
+  width:100%;min-height:42px;box-sizing:border-box;padding:8px 12px;
+  border:1.5px solid var(--color-border);border-radius:12px;
+  background:var(--color-bg);color:var(--color-text-primary);
+  font-family:var(--font-ui);font-size:16px;outline:none;
+}
+.st-text-input:focus{border-color:var(--color-accent)}
+
+/* Responsive Mobile Studio Sheet (<900px) */
+@media (max-width:899px){
+  .share-panel{
+    max-width:460px;height:92dvh;max-height:92dvh;border-radius:24px;
+  }
+  .share-head{padding:12px 14px}
+  .share-head-text span{display:none}
+  .share-studio{
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .share-stage{
+    flex:0 0 auto;border-inline-end:none;border-block-end:1px solid var(--ios-sep);
+    padding:10px 12px;gap:8px;
+  }
+  .share-preview{height:31dvh;flex:none;padding:0}
+  .share-footer{gap:6px}
+  .share-actions button{min-height:40px;font-size:12.5px;padding:0 10px}
+  .share-controls{flex:1;padding:10px 12px 0;min-height:0}
+  .share-tabs{margin-block-end:10px}
+  .st-swatch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
 @media (max-width:400px){
@@ -308,13 +525,10 @@
 
 @media (prefers-reduced-motion:reduce){
   .stats-share,.stat-range-btn,.stat-barrow-track i,.stat-mood-bar i,.stat-chip,.entry-card,
-  .share-actions button,.share-preview img,.stat-more{transition:none}
+  .share-actions button,.share-preview img,.stat-more,.st-switch::after{transition:none}
   .share-preview img.is-new{animation:none}
   .stat-barrow-track i,.stat-mood-bar i,.stat-chart .col .bar.grow{animation:none}
   .stats-share:hover,.stats-share:active,.entry-card:hover,.entry-card:active{transform:none}
-  /* The opening rise is movement for its own sake; the panel can simply be
-     there. The spinner keeps turning though — a frozen ring would read as a
-     broken loading indicator. */
   .share-panel{animation:none}
   .share-spinner{animation-duration:1.6s}
 }
