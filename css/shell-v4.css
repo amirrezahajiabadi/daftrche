@@ -122,6 +122,12 @@ html[data-mode="dark"]:not([data-ring-stage]) .theme-btn .ring-ico [data-arc="da
     -webkit-backdrop-filter:none!important;
     z-index:80!important;
   }
+  html[data-theme] body.reader-immersive .side-rail,
+  html[data-theme] body.focus-immersive .side-rail,
+  body.reader-immersive .bottom-nav,
+  body.reader-immersive .focus-pill{
+    display:none!important;
+  }
   .side-rail-brand{
     flex:0 0 auto;
     padding:2px 8px 8px!important;
@@ -2509,168 +2515,7 @@ html[data-mode="dark"]:not([data-ring-stage]) .theme-btn .ring-ico [data-arc="da
   border-block-end:none!important;
 }
 
-/* 7E. Library — Apple Books Minimalist Redesign */
-#page-library .app{
-  gap:18px!important;
-}
-#page-library .import-btn{
-  min-height:38px!important;
-  padding:0 16px!important;
-  border-radius:var(--radius-pill)!important;
-  font-size:13px!important;
-  font-weight:600!important;
-  box-shadow:none!important;
-  border:none!important;
-}
-#page-library :is(.lastread,.book-card,#shelfEmpty){
-  background:var(--surface-elevated)!important;
-  border:var(--ios-hairline)!important;
-  border-radius:20px!important;
-  box-shadow:none!important;
-}
-#page-library .lastread{
-  padding:18px 20px!important;
-}
-#page-library .lastread::before{
-  display:none!important;
-}
-#page-library .lib-stats-strip{
-  --sheet-rule:none;
-  --sheet-paper:var(--surface-elevated);
-  background:var(--surface-elevated)!important;
-  border:var(--ios-hairline)!important;
-  border-radius:20px!important;
-  box-shadow:none!important;
-  padding:14px 10px!important;
-  gap:0!important;
-}
-#page-library .lib-stats-strip::before,
-#page-library .lib-stats-strip::after{
-  display:none!important;
-}
-#page-library .lib-stat-item{
-  background:transparent!important;
-  border:none!important;
-  border-radius:0!important;
-  padding:6px 10px!important;
-}
-#page-library .lib-stat-item:not(:first-child){
-  border-inline-start:1px solid var(--ios-sep)!important;
-}
-#page-library .lib-stat-num{
-  font-family:var(--font-ui)!important;
-  font-size:21px!important;
-  font-weight:700!important;
-  color:var(--color-text-primary)!important;
-  font-variant-numeric:tabular-nums;
-}
-#page-library .lib-stat-label{
-  color:var(--color-text-muted)!important;
-  font-size:11.5px!important;
-  font-weight:500!important;
-}
-#page-library .shelf-bar{
-  background:var(--chip-bg)!important;
-  border:none!important;
-  border-radius:14px!important;
-  box-shadow:none!important;
-  min-height:42px!important;
-  padding-inline:12px 8px!important;
-  transition:box-shadow var(--duration-fast) var(--ease-out)!important;
-}
-#page-library .shelf-bar:focus-within{
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 12%,transparent)!important;
-}
-#page-library .shelf-sort-wrap .sm-btn{
-  background:var(--surface-elevated)!important;
-  border:var(--ios-hairline)!important;
-  border-radius:10px!important;
-}
-#page-library .s-filter-chip{
-  background:var(--chip-bg)!important;
-  border:none!important;
-  color:var(--color-text-secondary)!important;
-  height:34px!important;
-  min-height:34px!important;
-  padding-inline:14px!important;
-  font-size:12.5px!important;
-  font-weight:500!important;
-}
-#page-library .s-filter-chip:hover{
-  background:var(--chip-bg-hover)!important;
-  color:var(--color-text-primary)!important;
-}
-#page-library .s-filter-chip.on{
-  background:var(--color-accent-soft)!important;
-  color:var(--color-accent-text)!important;
-  font-weight:700!important;
-}
-#page-library .header-search-btn{
-  inline-size:38px!important;
-  block-size:38px!important;
-  width:38px!important;
-  height:38px!important;
-  border-radius:50%!important;
-  border:none!important;
-  background:transparent!important;
-  color:var(--color-text-secondary)!important;
-  box-shadow:none!important;
-  padding:0!important;
-}
-#page-library .header-search-btn:hover{
-  background:var(--chip-bg)!important;
-  color:var(--color-text-primary)!important;
-}
-#page-library .shelf-head{
-  display:flex!important;
-  flex-direction:row!important;
-  align-items:center!important;
-  justify-content:space-between!important;
-  width:100%!important;
-  padding-inline:4px;
-  margin-block:4px 10px!important;
-}
-#page-library .shelf-head strong{
-  font-family:var(--font-ui)!important;
-  font-size:13.5px!important;
-  font-weight:700!important;
-  color:var(--color-text-secondary)!important;
-  margin:0!important;
-}
-#page-library .shelf-head span,
-#page-library #shelfCount{
-  background:transparent!important;
-  border:none!important;
-  padding:0!important;
-  margin:0!important;
-  font-size:12.5px!important;
-  font-weight:500!important;
-  color:var(--color-text-muted)!important;
-  font-variant-numeric:tabular-nums;
-}
-#page-library .book-card{
-  transition:border-color var(--duration-fast) var(--ease-out),transform var(--duration-fast) var(--ease-out)!important;
-}
-#page-library .book-card:hover{
-  border-color:color-mix(in srgb,var(--color-accent) 28%,transparent)!important;
-}
-#page-library #shelfEmpty{
-  padding:42px 24px!important;
-}
-#page-library .empty-cta,
-#page-library .lr-btn,
-#page-library .b-go{
-  border-radius:var(--radius-pill)!important;
-  box-shadow:none!important;
-  border:none!important;
-  font-weight:600!important;
-}
-#page-library .shelf-note{
-  font-size:12px!important;
-  color:var(--color-text-muted)!important;
-  line-height:1.75!important;
-  padding-inline:4px;
-}
+/* 7E. Library — dedicated rules consolidated in css/library.css */
 
 /* 7F. Inbox & Upcoming — dedicated styles live in css/taskviews.css */
 

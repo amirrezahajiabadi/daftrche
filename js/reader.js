@@ -7,10 +7,10 @@
 
 import { $, faNum, faDigits, dayKey, esc } from './utils.js';
 import { LIB_ICONS } from './constants.js';
-import { getBook, updateBook, getBookBlob, renderShelf, bookDone, bookComplete, syncGoalPageCap } from './library.js';
+import { getBook, updateBook, getBookBlob, renderShelf, bookDone, bookComplete, syncGoalPageCap, promptReattachBook } from './library.js';
 import { loadReaderFit, saveReaderFit, loadReaderHintSeen, saveReaderHintSeen } from './store.js';
 import { recordDay } from './week.js';
-import { showNotice } from './dialog.js';
+import { showNotice, dismissNotice } from './dialog.js';
 import { isNative } from './native.js';
 
 import {
@@ -182,6 +182,7 @@ const toolbar = createReaderToolbar({
 export function initReader() {
   window.addEventListener('close-reader', closeReader);
   $('#readerBack').onclick = closeReader;
+  $('#readerLoadingCancel')?.addEventListener('click', closeReader);
   $('#edgePrevPage')?.addEventListener('click', () => gotoPage(curPage - 1));
   $('#edgeNextPage')?.addEventListener('click', () => gotoPage(curPage + 1));
   toolbar.bindEvents();
@@ -336,6 +337,7 @@ function teardownEngine() {
   $('#textLayer').hidden = false;
   $('#highlightLayer').hidden = false;
   $('#pdfFallback').hidden = true;
+  $('#pageWrap')?.classList.remove('is-fallback');
   retryOnVisible = false;
   $('#textLayer').innerHTML = '';
   $('#highlightLayer').innerHTML = '';
@@ -392,8 +394,11 @@ export async function openReader(id, opts = {}) {
   $('#shelfView').hidden = true;
   $('#readerView').hidden = false;
   document.body.classList.add('reader-immersive');
+  dismissNotice();
   $('#readerHint').hidden = true;
   $('#readerTitle').textContent = book.title;
+  const loadingTitle = $('#readerLoadingTitle');
+  if (loadingTitle) loadingTitle.textContent = book.title || 'کتاب';
   updatePageUI();
   updateGoalBar(curBook);
   const thumb = $('#readerThumb');
@@ -403,8 +408,8 @@ export async function openReader(id, opts = {}) {
   const blob = await getBookBlob(id);
   if (seq !== openSeq) return;
   if (!blob) {
-    showNotice('فایل این کتاب پیدا نشد؛ دوباره از کتابخانه اضافه‌ش کن.', { actionLabel: 'باشه' });
     closeReader();
+    promptReattachBook(id);
     return;
   }
   pdfObjectUrl = URL.createObjectURL(blob);
@@ -423,6 +428,7 @@ export async function openReader(id, opts = {}) {
       const doc = await withTimeout(lib.getDocument({ data, ...PDF_ASSETS }).promise, DOC_BUDGET_MS);
       if (seq !== openSeq) { doc.destroy(); return; }
       pdfDoc = doc;
+      curPage = Math.min(Math.max(1, curPage), doc.numPages || 1);
       ok = true;
     } catch (err) {
       engineMissing = !pdfjsLib;
@@ -505,6 +511,7 @@ function engageFallbackUI(reason) {
   $('#textLayer').hidden = true;
   $('#highlightLayer').hidden = true;
   $('#pdfFallback').hidden = false;
+  $('#pageWrap')?.classList.add('is-fallback');
   $('#fallbackText').textContent = reason === 'engine' ? NO_ENGINE_TEXT : FALLBACK_REASONS[reason] || FALLBACK_REASONS.auto;
 }
 

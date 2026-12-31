@@ -20,15 +20,20 @@ export function updateGoalBar(curBook) {
 
   if (chipText) {
     if (g) {
-      chipText.innerHTML = `${LIB_ICONS.target} ${faNum(st.pages)}/${faNum(g)}`;
+      chipText.innerHTML = `${LIB_ICONS.target}<span class="goal-chip-label">${faNum(st.pages)} از ${faNum(g)}</span>`;
     } else if (curBook.goal?.text) {
-      chipText.innerHTML = `${LIB_ICONS.target} ${esc(curBook.goal.text)}`;
+      chipText.innerHTML = `${LIB_ICONS.target}<span class="goal-chip-label">${esc(curBook.goal.text)}</span>`;
     } else {
-      chipText.innerHTML = `${LIB_ICONS.target} هدف`;
+      chipText.innerHTML = `${LIB_ICONS.target}<span class="goal-chip-label">هدف</span>`;
     }
   }
   if (chip) {
+    const met = Boolean(g && st.pages >= g);
+    chip.classList.toggle('has-goal', Boolean(g || curBook.goal?.text));
+    chip.classList.toggle('is-met', met);
+    chip.style.setProperty('--goal-pct', `${g ? pct : 0}%`);
     chip.title = g ? `هدف امروز: ${faNum(st.pages)} از ${faNum(g)} صفحه (${faNum(pct)}٪)` : 'تنظیم هدف مطالعه';
+    chip.setAttribute('aria-label', chip.title);
   }
   if (bar) {
     bar.setAttribute('aria-valuenow', String(pct));

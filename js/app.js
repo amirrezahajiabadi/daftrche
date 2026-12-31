@@ -1048,6 +1048,7 @@ function initGlobalSearchTriggers() {
     openGlobalSearchFromUi();
   });
   document.querySelectorAll('.page').forEach(page => {
+    if (page.id === 'page-library') return;
     const header = page.querySelector('header');
     if (!header) return;
     let actions = header.querySelector('.header-actions, .journal-header-actions, .study-header-actions');

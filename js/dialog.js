@@ -91,6 +91,14 @@ export function confirmDialog({
    already have (js/tasks.js, js/reader.js). Created here rather than reused so a
    notice can never collide with a toast another module is mid-timer on. */
 let noticeTimer = null;
+export function dismissNotice() {
+  clearTimeout(noticeTimer);
+  const toast = $('.notice-toast');
+  if (toast) {
+    toast.classList.remove('show');
+    toast.remove();
+  }
+}
 export function showNotice(message, { actionLabel = '', onAction = null, timeout = 5000 } = {}) {
   const wrapped = $('.notice-toast');
   /* A second notice replaces the first: the reader is being told about the thing

@@ -1,6 +1,6 @@
 /* ═══ Library: Reading Workspace — Shelf, Reading State, Goal, Storage ═══ */
 import { $, faNum, dayKey, esc, nextId, normalizeFa } from './utils.js';
-import { readJSON, safeSet, scheduleSave, STORAGE_ERROR_EVENT, requestPersistentStorage, loadStudy } from './store.js';
+import { readJSON, safeSet, scheduleSave, STORAGE_ERROR_EVENT, requestPersistentStorage, loadStudy, loadLibraryView, saveLibraryView } from './store.js';
 import { normalizeStudyData } from './study-logic.js';
 import { showNotice } from './dialog.js';
 import { LIB_ICONS } from './constants.js';
@@ -215,30 +215,159 @@ function bookTotals(b) {
 }
 const bookStatus = b => bookComplete(b) ? 'done' : ((bookDone(b).size > 0 || (b.lastPage || 1) > 1) ? 'reading' : 'new');
 
-/* Tactile notebook cover fallback when PDF has no cover thumbnail yet */
-function notebookCoverMarkup(title) {
+/* ── Lightweight key-presence check (never reads PDF bytes into memory) ── */
+const missingBlobIds = new Set();
+let blobCheckSeq = 0;
+async function listStoredBookIds() {
+  if (typeof indexedDB === 'undefined') return null;
+  try {
+    const d = await db();
+    return await new Promise(res => {
+      const q = d.transaction('books').objectStore('books').getAllKeys();
+      q.onsuccess = () => res(new Set(q.result || []));
+      q.onerror = () => res(null);
+    });
+  } catch {
+    return null;
+  }
+}
+async function refreshBlobPresence() {
+  const seq = ++blobCheckSeq;
+  if (!books.length) {
+    missingBlobIds.clear();
+    return;
+  }
+  const stored = await listStoredBookIds();
+  if (!stored || seq !== blobCheckSeq) return;
+  let changed = false;
+  books.forEach(b => {
+    const missing = !stored.has(b.id);
+    if (missing !== missingBlobIds.has(b.id)) {
+      changed = true;
+      if (missing) missingBlobIds.add(b.id);
+      else missingBlobIds.delete(b.id);
+    }
+  });
+  for (const id of [...missingBlobIds]) {
+    if (!books.some(b => b.id === id)) {
+      missingBlobIds.delete(id);
+      changed = true;
+    }
+  }
+  if (changed) renderShelf(true);
+}
+
+/* ── Re-attach a missing PDF directly to its existing book record ── */
+let reattachBookId = null;
+export function promptReattachBook(id) {
+  const b = getBook(id);
+  if (!b || typeof document === 'undefined') return;
+  reattachBookId = id;
+  const body = $('#reattachBody');
+  if (body) {
+    body.textContent = `فایل PDF کتاب «${b.title || 'کتاب'}» روی این دستگاه نیست، اما پیشرفت مطالعه، هایلایت‌ها و یادداشت‌هایش محفوظ است. با انتخاب دوبارهٔ فایل، دقیقاً به همین کتاب وصل می‌شود.`;
+  }
+  const overlay = $('#reattachOverlay');
+  if (overlay) overlay.hidden = false;
+}
+function initReattach() {
+  const overlay = $('#reattachOverlay');
+  const pickBtn = $('#reattachPickBtn');
+  const closeBtn = $('#reattachCloseBtn');
+  const input = $('#reattachFile');
+  const close = () => {
+    if (overlay) overlay.hidden = true;
+  };
+  pickBtn?.addEventListener('click', () => {
+    if (!reattachBookId || !input) return;
+    input.click();
+  });
+  closeBtn?.addEventListener('click', () => { close(); reattachBookId = null; });
+  overlay?.addEventListener('click', e => {
+    if (e.target === overlay) { close(); reattachBookId = null; }
+  });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && overlay && !overlay.hidden) { close(); reattachBookId = null; }
+  });
+  input?.addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    const targetId = reattachBookId;
+    e.target.value = '';
+    if (!file || !targetId) return;
+    const book = getBook(targetId);
+    if (!book) { close(); reattachBookId = null; return; }
+    if (!(await looksLikePdf(file))) {
+      showNotice('فایل انتخاب‌شده PDF معتبر نیست.');
+      return;
+    }
+    try {
+      await putBook({ id: targetId, blob: file });
+      missingBlobIds.delete(targetId);
+      close();
+      reattachBookId = null;
+      renderShelf(true);
+      showNotice(`فایل «${book.title || 'کتاب'}» با موفقیت وصل شد.`);
+      window.dispatchEvent(new CustomEvent('open-book', { detail: targetId }));
+    } catch (err) {
+      console.warn('اتصال دوبارهٔ PDF انجام نشد:', err);
+      showImportError('ذخیرهٔ فایل انجام نشد؛ حافظهٔ مرورگر را بررسی کن.');
+    }
+  });
+}
+
+/* Tactile Apple Books–style typographic cover fallback when PDF has no thumbnail */
+function coverTone(seed) {
+  const str = String(seed || '');
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+  return Math.abs(h) % 5;
+}
+function coverMonogram(title) {
+  const cleaned = String(title || '').trim().replace(/^[\s«\u0022\u0027(\[]+/, '');
+  return cleaned ? [...cleaned][0] : 'ک';
+}
+function notebookCoverMarkup(b) {
+  const title = b?.title || 'کتاب';
+  const tone = coverTone(b?.id || title);
+  const mono = coverMonogram(title);
   return `
-    <div class="book-cover-notebook">
-      <div class="nb-pattern" aria-hidden="true"></div>
-      <div class="nb-header"><span>دفتَرچه</span><span>PDF</span></div>
+    <div class="book-cover-notebook" data-cover-tone="${tone}">
+      <span class="nb-monogram" aria-hidden="true">${esc(mono)}</span>
       <div class="nb-title">${esc(title)}</div>
-      <div class="nb-footer">${BOOK_ICON}</div>
+      <div class="nb-footer"><span>PDF</span>${BOOK_ICON}</div>
     </div>`;
 }
 
-/* ── Shelf State (Search, Filter, Sort) ── */
+const META_DOT = '<span class="meta-dot" aria-hidden="true"></span>';
+function formatMinutes(mins) {
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `${faNum(h)} ساعت و ${faNum(m)} د` : `${faNum(h)} ساعت`;
+  }
+  return `${faNum(mins)} د`;
+}
+function openBookById(id) {
+  if (missingBlobIds.has(id)) {
+    promptReattachBook(id);
+    return;
+  }
+  window.dispatchEvent(new CustomEvent('open-book', { detail: id }));
+}
+
+/* ── Shelf State (Search, Filter, Course Filter, Sort, View Mode) ── */
 let shelfFilter = 'all';
+let shelfCourseFilter = '';
 let shelfSort = 'lastRead';
 let shelfSearchQuery = '';
+let shelfViewMode = typeof localStorage !== 'undefined' ? loadLibraryView() : 'grid';
 let renameBookId = null;
 
 /* ── Library Summary Stats ── */
 function updateLibraryStats() {
   const bar = $('#libraryStatsBar');
   if (!bar) return;
-  const disclosure = $('#shelfStatsDisclosure');
   const bento = $('#libHeroBento');
-  if (disclosure) disclosure.hidden = !books.length;
   if (bento) bento.hidden = !books.length;
   if (!books.length) {
     bar.hidden = true;
@@ -265,22 +394,127 @@ function updateLibraryStats() {
   const nCnt = $('#statNotesCount');
 
   if (bCnt) bCnt.textContent = faNum(books.length);
-  if (bSub) bSub.textContent = `${faNum(reading)} مطالعه · ${faNum(done)} تمام`;
+  if (bSub) {
+    const parts = [];
+    if (reading) parts.push(`<span>${faNum(reading)} در حال مطالعه</span>`);
+    if (done) parts.push(`<span>${faNum(done)} تمام</span>`);
+    bSub.innerHTML = parts.join(META_DOT);
+  }
   if (pCnt) pCnt.textContent = faNum(totalPages);
   if (tCnt) {
     tCnt.textContent = totalMins >= 60
-      ? `${faNum(Math.floor(totalMins / 60))}س ${faNum(totalMins % 60)}د`
+      ? `${faNum(Math.floor(totalMins / 60))} س ${faNum(totalMins % 60)} د`
       : `${faNum(totalMins)} د`;
   }
   if (nCnt) nCnt.textContent = faNum(totalNotes);
 }
 
 let lastShelfSig = '';
+let lastBlobSig = '';
+
+function syncViewToggleUI() {
+  const grid = $('#shelfGrid');
+  const doneGrid = $('#doneGrid');
+  const isList = shelfViewMode === 'list';
+  grid?.classList.toggle('is-list', isList);
+  doneGrid?.classList.toggle('is-list', isList);
+  $('#shelfViewToggle')?.querySelectorAll('.shelf-view-btn[data-view]').forEach(btn => {
+    const on = btn.dataset.view === shelfViewMode;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function renderFilterChips(activeCourses) {
+  const wrap = $('#shelfFilter');
+  if (!wrap) return;
+  const usedIds = new Set(books.map(b => b.courseId).filter(Boolean));
+  const linked = activeCourses.filter(c => usedIds.has(c.id));
+  if (shelfCourseFilter && !linked.some(c => c.id === shelfCourseFilter)) {
+    shelfCourseFilter = '';
+  }
+  wrap.querySelectorAll('.shelf-filter-sep, [data-course-filter]').forEach(el => el.remove());
+  wrap.querySelectorAll('.s-filter-chip[data-filter]').forEach(c => {
+    const active = !shelfCourseFilter && c.dataset.filter === shelfFilter;
+    c.classList.toggle('on', active);
+    c.setAttribute('aria-pressed', String(active));
+  });
+  if (!linked.length) return;
+  const sep = document.createElement('span');
+  sep.className = 'shelf-filter-sep';
+  sep.setAttribute('aria-hidden', 'true');
+  wrap.appendChild(sep);
+  linked.forEach(c => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    const on = shelfCourseFilter === c.id;
+    chip.className = 's-filter-chip' + (on ? ' on' : '');
+    chip.dataset.courseFilter = c.id;
+    chip.setAttribute('aria-pressed', String(on));
+    chip.textContent = c.name;
+    wrap.appendChild(chip);
+  });
+}
+
+function openBookMenu(anchor, b, activeCourses) {
+  const isMissing = missingBlobIds.has(b.id);
+  const menuOpts = [
+    ...(isMissing ? [{ value: 'reattach', label: 'اتصال دوبارهٔ فایل PDF', icon: LIB_ICONS.page, action: true }] : []),
+    { value: 'goal', label: 'هدف مطالعه', icon: LIB_ICONS.target, action: true },
+    { value: 'to-page', label: 'تبدیل یادداشت‌ها به صفحه', icon: LIB_ICONS.note, action: true },
+    { value: 'rename', label: 'تغییر نام', icon: LIB_ICONS.edit, action: true },
+    ...(activeCourses.length ? [{ value: 'course', label: 'اتصال به درس', icon: LIB_ICONS.book, action: true }] : []),
+    { value: 'del', label: 'حذف کتاب', icon: LIB_ICONS.trash, action: true, danger: true },
+  ];
+  openChipPicker(anchor, {
+    label: 'گزینه‌های کتاب',
+    current: null,
+    options: menuOpts,
+    onPick: v => {
+      if (v === 'reattach') promptReattachBook(b.id);
+      else if (v === 'goal') openGoal(b.id);
+      else if (v === 'to-page') {
+        Promise.all([
+          import('./ecosystem.js'),
+          import('./pages-repo.js'),
+          import('./pages-ui.js'),
+        ]).then(([eco, repo, ui]) => {
+          const blocks = eco.bookHighlightsToBlocks(b);
+          const res = repo.createPage({
+            title: `خلاصهٔ ${b.title || 'کتاب'}`,
+            blocks,
+          });
+          if (res.ok) {
+            ui.openPageEditor(res.record.id);
+            showNotice('صفحهٔ خلاصهٔ کتاب ساخته شد.');
+          }
+        }).catch(() => {
+          showNotice('ساخت صفحه انجام نشد؛ دوباره امتحان کن.');
+        });
+      } else if (v === 'rename') openRenameModal(b.id);
+      else if (v === 'course') {
+        openChipPicker(anchor, {
+          label: 'انتخاب درس مرتبط',
+          current: b.courseId || null,
+          options: [
+            { value: null, label: 'بدون درس مرتبط' },
+            ...activeCourses.map(c => ({ value: c.id, label: c.name })),
+          ],
+          onPick: cid => {
+            updateBook(b.id, { courseId: cid || null });
+            renderShelf(true);
+          },
+        });
+      } else if (v === 'del') softDeleteBook(b.id);
+    },
+  });
+}
 
 /* ── Shelf + Currently Reading ── */
 export function renderShelf(force = false) {
   if (typeof document === 'undefined') return;
   updateLibraryStats();
+  syncViewToggleUI();
   const ctrl = $('#shelfControls');
   if (ctrl) ctrl.hidden = books.length === 0;
 
@@ -289,9 +523,14 @@ export function renderShelf(force = false) {
   const doneWrap = $('#doneShelf');
   if (!grid || !doneGrid) return;
 
+  const activeCourses = normalizeStudyData(loadStudy()).courses.filter(c => !c.deletedAt);
+  const courseSig = activeCourses.map(c => `${c.id}:${c.name}`).join(',');
+  const blobIdsSig = books.map(b => b.id).join(',');
+  const missingSig = [...missingBlobIds].sort().join(',');
   const todayK = dayKey(new Date());
   const sig = [
-    shelfFilter, shelfSort, shelfSearchQuery, todayK, books.length,
+    shelfFilter, shelfSort, shelfSearchQuery, shelfCourseFilter, shelfViewMode, todayK, books.length,
+    courseSig, missingSig,
     books.map(b => [
       b.id,
       b.title || '',
@@ -310,24 +549,27 @@ export function renderShelf(force = false) {
     ].join(':')).join(',')
   ].join('|');
 
+  if (blobIdsSig !== lastBlobSig) {
+    lastBlobSig = blobIdsSig;
+    refreshBlobPresence();
+  }
+
   if (!force && sig === lastShelfSig && (grid.children.length > 0 || doneGrid.children.length > 0 || books.length === 0)) {
     return;
   }
   lastShelfSig = sig;
 
+  renderFilterChips(activeCourses);
   grid.innerHTML = ''; doneGrid.innerHTML = '';
 
   let filtered = [...books];
   if (shelfSearchQuery) {
-    /* Typed on a Persian keyboard the same title can arrive with an Arabic yeh
-       and kaf («كتاب») and never match the «کتاب» that was stored. normalizeFa is
-       the app's one answer to that — the task list's own filter uses it — so the
-       shelf reads the query through it too. */
     const q = normalizeFa(shelfSearchQuery.trim()).toLowerCase();
     filtered = filtered.filter(b => normalizeFa(b.title || '').toLowerCase().includes(q));
   }
-
-  if (shelfFilter === 'reading') {
+  if (shelfCourseFilter) {
+    filtered = filtered.filter(b => b.courseId === shelfCourseFilter);
+  } else if (shelfFilter === 'reading') {
     filtered = filtered.filter(b => bookStatus(b) === 'reading');
   } else if (shelfFilter === 'unread') {
     filtered = filtered.filter(b => bookStatus(b) === 'new');
@@ -335,7 +577,6 @@ export function renderShelf(force = false) {
     filtered = filtered.filter(b => bookStatus(b) === 'done');
   }
 
-  // Sort
   if (shelfSort === 'progress') {
     filtered.sort((a, b) => bookPct(b) - bookPct(a));
   } else if (shelfSort === 'newest') {
@@ -343,15 +584,10 @@ export function renderShelf(force = false) {
   } else if (shelfSort === 'title') {
     filtered.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'fa'));
   } else {
-    // default: lastRead
     filtered.sort((a, b) => (b.lastReadAt || b.addedAt || 0) - (a.lastReadAt || a.addedAt || 0));
   }
 
-  /* The «در حال مطالعه» card shows the book read most recently — only on the
-     plain shelf, with no search and no filter. That book is shown there *instead
-     of* in the grid below: it used to appear in both, so a one-book shelf read as
-     two books and the count chip contradicted the picture. */
-  const showFeatured = !shelfSearchQuery && shelfFilter === 'all';
+  const showFeatured = !shelfSearchQuery && shelfFilter === 'all' && !shelfCourseFilter;
   const featured = showFeatured
     ? [...books].filter(b => bookStatus(b) !== 'done' && b.numPages)
         .sort((a, b) => (b.lastReadAt || 0) - (a.lastReadAt || 0))[0] || null
@@ -360,82 +596,99 @@ export function renderShelf(force = false) {
   const finished = filtered.filter(b => bookStatus(b) === 'done');
 
   $('#shelfEmpty').hidden = books.length > 0;
-  /* The PDF files live only in this browser's IndexedDB and are not part of the
-     backup (js/backup.js), so the shelf says so while it holds any. */
   const note = $('#shelfNote');
   if (note) note.hidden = books.length === 0;
-  doneWrap.hidden = shelfFilter !== 'all' || finished.length === 0 || !!shelfSearchQuery;
 
-  /* An empty shelf already says «هنوز کتابی اینجا نیست» in the middle of the
-     grid; the count badge above it saying «خالی» is the same sentence twice, and
-     the heading over both is a header for a list that is not there. Both go
-     quiet together. */
-  const head = $('.shelf-head');
-  if (head) head.hidden = books.length === 0;
+  const showDoneDisclosure = showFeatured && finished.length > 0;
+  doneWrap.hidden = !showDoneDisclosure;
+  const doneCnt = $('#doneCount');
+  if (doneCnt) doneCnt.textContent = `${faNum(finished.length)} کتاب`;
+  if (showDoneDisclosure && active.length === 0 && !featured) {
+    doneWrap.open = true;
+  }
+
+  const head = $('#shelfHead') || $('.shelf-head');
+  const mainCount = showFeatured ? active.length : filtered.length;
+  if (head) head.hidden = books.length === 0 || (showFeatured && active.length === 0 && finished.length > 0);
   const cnt = $('#shelfCount');
   if (cnt) {
-    if (filtered.length !== books.length) cnt.textContent = `${faNum(filtered.length)} از ${faNum(books.length)}`;
-    else cnt.textContent = `${faNum(books.length)} کتاب`;
-  }
-
-  /* Currently Reading card — shown when viewing all books and no active search */
-  const slot = $('#lastReadSlot');
-  slot.innerHTML = '';
-  if (showFeatured) {
-    const last = featured;
-    if (last) {
-      const done = bookDone(last).size;
-      const pct = bookPct(last);
-      const t = bookTotals(last);
-      let goalLine = '';
-      if (last.goal?.pagesPerDay) {
-        const todayPages = last.stats?.[dayKey(new Date())]?.pages || 0;
-        goalLine = `<span class="lr-goal" title="هدف امروز: ${faNum(todayPages)} از ${faNum(last.goal.pagesPerDay)} صفحه">${LIB_ICONS.target} ${faNum(todayPages)}/${faNum(last.goal.pagesPerDay)} امروز</span>`;
-      } else if (last.goal?.text) {
-        goalLine = `<span class="lr-goal" title="${esc(last.goal.text)}">${LIB_ICONS.target} ${esc(last.goal.text)}</span>`;
-      }
-      const card = document.createElement('div');
-      card.className = 'lastread';
-      /* The whole card opens the book, but it is a plain div: a keyboard user
-         tabbing through the shelf had no way in — the only focusable thing in
-         it was the «ادامه مطالعه» button, so the card's own click target was
-         mouse-only. It now carries the same button contract as `.book-cover`
-         (role, tabindex, label, Enter/Space) and the button's own activation is
-         left to the button. */
-      card.setAttribute('role', 'button');
-      card.setAttribute('tabindex', '0');
-      card.setAttribute('aria-label', `ادامهٔ مطالعهٔ ${last.title}`);
-      card.innerHTML = `
-        ${last.cover ? `<img src="${last.cover}" alt="">` : notebookCoverMarkup(last.title)}
-        <div class="lr-info">
-          <span class="lr-kicker">در حال مطالعه</span>
-          <div class="lr-top"><span class="lr-title">${esc(last.title)}</span><span class="lr-pct">${faNum(pct)}٪</span></div>
-          <div class="lr-track"><i style="width:${pct}%"></i></div>
-          <span class="lr-sub">${faNum(done)} صفحه از ${faNum(last.numPages)} · ص ${faNum(last.lastPage || 1)}${t.minutes ? ` · ${LIB_ICONS.clock} ${faNum(t.minutes)}د` : ''}${t.notes ? ` · ${LIB_ICONS.note} ${faNum(t.notes)}` : ''}</span>
-          ${goalLine}
-        </div>
-        <button type="button" class="lr-btn">ادامه مطالعه ${LIB_ICONS.arrowFwd}</button>`;
-      card.addEventListener('click', () => window.dispatchEvent(new CustomEvent('open-book', { detail: last.id })));
-      card.addEventListener('keydown', e => {
-        /* A keypress on the nested button is the button's own, and it bubbles
-           here — opening the book twice in one press. */
-        if (e.target.closest('.lr-btn')) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          window.dispatchEvent(new CustomEvent('open-book', { detail: last.id }));
-        }
-      });
-      slot.appendChild(card);
+    if (!showFeatured && filtered.length !== books.length) {
+      cnt.textContent = `${faNum(filtered.length)} از ${faNum(books.length)} کتاب`;
+    } else {
+      cnt.textContent = `${faNum(mainCount)} کتاب`;
     }
   }
+
+  /* Currently Reading Hero */
+  const slot = $('#lastReadSlot');
+  slot.innerHTML = '';
+  if (showFeatured && featured) {
+    const last = featured;
+    const done = bookDone(last).size;
+    const pct = bookPct(last);
+    const t = bookTotals(last);
+    const isMissing = missingBlobIds.has(last.id);
+    const metaParts = [
+      `<span class="meta-chip">${faNum(done)} از ${faNum(last.numPages)} صفحه</span>`,
+      `<span class="meta-chip">ص ${faNum(last.lastPage || 1)}</span>`,
+    ];
+    if (t.minutes) metaParts.push(`<span class="meta-chip">${LIB_ICONS.clock} ${formatMinutes(t.minutes)}</span>`);
+    if (t.notes) metaParts.push(`<span class="meta-chip">${LIB_ICONS.note} ${faNum(t.notes)} نکته</span>`);
+
+    let goalLine = '';
+    if (last.goal?.pagesPerDay) {
+      const todayPages = last.stats?.[todayK]?.pages || 0;
+      const goalPct = Math.min(100, Math.round((todayPages / last.goal.pagesPerDay) * 100));
+      goalLine = `<span class="lr-goal">${LIB_ICONS.target} <span>امروز ${faNum(todayPages)} از ${faNum(last.goal.pagesPerDay)} صفحه</span><span class="lr-goal-bar" aria-hidden="true"><i style="width:${goalPct}%"></i></span></span>`;
+    } else if (last.goal?.text) {
+      goalLine = `<span class="lr-goal">${LIB_ICONS.target} <span>${esc(last.goal.text)}</span></span>`;
+    }
+
+    const card = document.createElement('div');
+    card.className = 'lastread' + (isMissing ? ' is-missing' : '');
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', `${isMissing ? 'اتصال فایل' : 'ادامهٔ مطالعهٔ'} ${last.title}`);
+    card.innerHTML = `
+      <div class="book-cover-frame">${last.cover ? `<img src="${last.cover}" alt="">` : notebookCoverMarkup(last)}</div>
+      <div class="lr-info">
+        <div class="lr-kicker-row">
+          <span class="lr-kicker">در حال مطالعه</span>
+          ${isMissing ? '<span class="lr-missing-pill">فایل روی دستگاه نیست</span>' : ''}
+        </div>
+        <div class="lr-top"><span class="lr-title">${esc(last.title)}</span><span class="lr-pct">${faNum(pct)}٪</span></div>
+        <div class="lr-track"><i style="width:${pct}%"></i></div>
+        <div class="lr-sub">${metaParts.join(META_DOT)}</div>
+        ${goalLine}
+      </div>
+      <div class="lr-actions">
+        <button type="button" class="lr-btn${isMissing ? ' is-warn' : ''}">${isMissing ? 'اتصال فایل PDF' : `ادامه مطالعه ${LIB_ICONS.arrowFwd}`}</button>
+        <button type="button" class="lr-more" data-lr-more="1" aria-haspopup="menu" aria-label="گزینه‌های کتاب ${esc(last.title)}">${LIB_ICONS.more}</button>
+      </div>`;
+    card.addEventListener('click', e => {
+      const moreBtn = e.target.closest('[data-lr-more]');
+      if (moreBtn) {
+        e.stopPropagation();
+        openBookMenu(moreBtn, last, activeCourses);
+        return;
+      }
+      openBookById(last.id);
+    });
+    card.addEventListener('keydown', e => {
+      if (e.target.closest('.lr-btn, .lr-more')) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openBookById(last.id);
+      }
+    });
+    slot.appendChild(card);
+  }
+
   const bento = $('#libHeroBento');
-  const disclosure = $('#shelfStatsDisclosure');
-  const isDesktop = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches;
   if (bento) {
     bento.hidden = books.length === 0;
     bento.classList.toggle('has-featured', slot.children.length > 0);
   }
-  if (disclosure && isDesktop && books.length > 0) disclosure.open = true;
 
   if (books.length > 0 && filtered.length === 0) {
     const noResult = document.createElement('div');
@@ -448,136 +701,91 @@ export function renderShelf(force = false) {
     $('#shelfResetBtn')?.addEventListener('click', () => {
       shelfSearchQuery = '';
       shelfFilter = 'all';
+      shelfCourseFilter = '';
       const searchInput = $('#shelfSearch');
       if (searchInput) searchInput.value = '';
       const clearBtn = $('#shelfSearchClear');
       if (clearBtn) clearBtn.hidden = true;
-      $('#shelfFilter')?.querySelectorAll('.s-filter-chip').forEach(c => {
-        const isAll = c.dataset.filter === 'all';
-        c.classList.toggle('on', isAll);
-        c.setAttribute('aria-pressed', String(isAll));
-      });
       renderShelf();
     });
     return;
   }
 
-  /* Shelf cards */
-  if (shelfFilter === 'all' && !shelfSearchQuery) {
-    active.forEach((b, i) => {
-      grid.appendChild(bookCard(b, i, false));
-    });
-    finished.forEach((b, i) => {
-      doneGrid.appendChild(bookCard(b, i, true));
-    });
+  const courseMap = new Map(activeCourses.map(c => [c.id, c]));
+  if (showFeatured) {
+    active.forEach((b, i) => grid.appendChild(bookCard(b, i, false, courseMap, activeCourses)));
+    finished.forEach((b, i) => doneGrid.appendChild(bookCard(b, i, true, courseMap, activeCourses)));
   } else {
-    filtered.forEach((b, i) => {
-      grid.appendChild(bookCard(b, i, bookStatus(b) === 'done'));
-    });
+    filtered.forEach((b, i) => grid.appendChild(bookCard(b, i, bookStatus(b) === 'done', courseMap, activeCourses)));
   }
 }
 
-function bookCard(b, i, isDone) {
+function bookCard(b, i, isDone, courseMap, activeCourses) {
   const done = bookDone(b).size;
   const pct = bookPct(b);
   const st = bookStatus(b);
   const t = bookTotals(b);
-  const activeCourses = normalizeStudyData(loadStudy()).courses.filter(c => !c.deletedAt);
-  const linkedCourse = b.courseId ? activeCourses.find(c => c.id === b.courseId) : null;
-  const cta = st === 'done' ? `${LIB_ICONS.check} تمام شد` : `${LIB_ICONS.book} ${st === 'reading' ? 'ادامه' : 'شروع'}`;
+  const isMissing = missingBlobIds.has(b.id);
+  const linkedCourse = b.courseId ? courseMap.get(b.courseId) || null : null;
+
+  const metaParts = [
+    b.numPages
+      ? `<span class="meta-chip">${faNum(done)} از ${faNum(b.numPages)} ص</span>`
+      : '<span class="meta-chip">خوانده نشده</span>',
+  ];
+  if (t.minutes > 0) metaParts.push(`<span class="meta-chip">${LIB_ICONS.clock} ${formatMinutes(t.minutes)}</span>`);
+  if (t.notes > 0) metaParts.push(`<span class="meta-chip">${LIB_ICONS.note} ${faNum(t.notes)}</span>`);
+
+  let statusLabel = 'شروع مطالعه';
+  let statusCls = 'is-new';
+  if (isMissing) { statusLabel = 'اتصال دوبارهٔ PDF'; statusCls = 'is-missing'; }
+  else if (st === 'done') { statusLabel = 'تکمیل‌شده'; statusCls = 'is-done'; }
+  else if (st === 'reading') { statusLabel = `ادامه از ص ${faNum(b.lastPage || 1)}`; statusCls = ''; }
+
   const card = document.createElement('div');
-  card.className = 'book-card' + (isDone ? ' book-done' : '');
-  card.style.animationDelay = (i * 50) + 'ms';
+  card.className = 'book-card' + (isDone ? ' book-done' : '') + (isMissing ? ' is-missing' : '');
+  card.style.animationDelay = Math.min(i, 6) * 28 + 'ms';
+  card.setAttribute('role', 'button');
+  card.setAttribute('tabindex', '0');
+  card.setAttribute('aria-label', `${isMissing ? 'اتصال فایل' : 'باز کردن کتاب'} ${b.title}`);
   card.innerHTML = `
-    <div class="book-cover" data-act="open" role="button" tabindex="0" aria-label="باز کردن کتاب ${esc(b.title)}">
-      ${b.cover ? `<img src="${b.cover}" alt="">` : notebookCoverMarkup(b.title)}
-      <span class="book-prog" style="width:${pct}%"></span>
+    <div class="book-cover book-cover-frame">
+      ${b.cover ? `<img src="${b.cover}" alt="">` : notebookCoverMarkup(b)}
+      ${pct > 0 ? `<span class="book-prog" style="width:${pct}%"></span>` : ''}
       ${st === 'reading' ? `<span class="book-pct-badge">${faNum(pct)}٪</span>` : ''}
       ${st === 'done' ? `<span class="book-done-badge" aria-label="مطالعهٔ کامل‌شده">${LIB_ICONS.check}</span>` : ''}
+      ${isMissing ? '<span class="book-missing-badge">فایل نیست</span>' : ''}
     </div>
-    <div class="book-title" data-act="open" role="button" tabindex="0">${esc(b.title)}</div>
-    ${linkedCourse ? `<span class="book-course-pill">${esc(linkedCourse.name)}</span>` : ''}
-    <div class="book-meta">
-      ${b.numPages ? `<span>${faNum(done)} از ${faNum(b.numPages)} ص</span>` : '<span>خوانده نشده</span>'}
-      ${t.minutes > 0 ? `<span>· ${LIB_ICONS.clock} ${faNum(t.minutes)} د</span>` : ''}
-      ${t.notes ? `<span>· ${LIB_ICONS.note} ${faNum(t.notes)}</span>` : ''}
+    <div class="book-body">
+      <div class="book-title">${esc(b.title)}</div>
+      ${linkedCourse ? `<span class="book-course-pill">${esc(linkedCourse.name)}</span>` : ''}
+      <div class="book-meta">${metaParts.join(META_DOT)}</div>
     </div>
-    <div class="book-actions">
-      <button type="button" class="b-go" data-act="open">${cta}</button>
-      <button type="button" class="b-icon-btn b-more" data-act="more" aria-haspopup="menu" aria-label="گزینه‌های کتاب ${esc(b.title)}" title="هدف، تغییر نام، حذف">${LIB_ICONS.more}</button>
+    <div class="book-foot">
+      <span class="book-status-label ${statusCls}">${statusLabel}</span>
+      <button type="button" class="b-icon-btn b-more" data-act="more" aria-haspopup="menu" aria-label="گزینه‌های کتاب ${esc(b.title)}" title="گزینه‌ها">${LIB_ICONS.more}</button>
     </div>`;
+
   card.addEventListener('click', e => {
-    const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'open') window.dispatchEvent(new CustomEvent('open-book', { detail: b.id }));
-    /* Goal, rename and delete used to sit on every card as three look-alike round
-       buttons, so the one that deletes was as easy to hit as the one that sets a
-       goal. They are one ⋯ menu now; delete is last, in red, and still undoable. */
-    if (act === 'more') {
-      const anchor = e.target.closest('[data-act="more"]');
-      const coursesNow = normalizeStudyData(loadStudy()).courses.filter(c => !c.deletedAt);
-      const menuOpts = [
-        { value: 'goal', label: 'هدف مطالعه', icon: LIB_ICONS.target, action: true },
-        { value: 'to-page', label: 'تبدیل یادداشت‌ها به صفحه', icon: LIB_ICONS.note, action: true },
-        { value: 'rename', label: 'تغییر نام', icon: LIB_ICONS.edit, action: true },
-        ...(coursesNow.length ? [{ value: 'course', label: 'اتصال به درس', icon: LIB_ICONS.book, action: true }] : []),
-        { value: 'del', label: 'حذف کتاب', icon: LIB_ICONS.trash, action: true, danger: true },
-      ];
-      openChipPicker(anchor, {
-        label: 'گزینه‌های کتاب', current: null,
-        options: menuOpts,
-        onPick: v => {
-          if (v === 'goal') openGoal(b.id);
-          else if (v === 'to-page') {
-            Promise.all([
-              import('./ecosystem.js'),
-              import('./pages-repo.js'),
-              import('./pages-ui.js'),
-            ]).then(([eco, repo, ui]) => {
-              const blocks = eco.bookHighlightsToBlocks(b);
-              const res = repo.createPage({
-                title: `خلاصهٔ ${b.title || 'کتاب'}`,
-                blocks,
-              });
-              if (res.ok) {
-                ui.openPageEditor(res.record.id);
-                showNotice('صفحهٔ خلاصهٔ کتاب ساخته شد.');
-              }
-            }).catch(() => {
-              showNotice('ساخت صفحه انجام نشد؛ دوباره امتحان کن.');
-            });
-          } else if (v === 'rename') openRenameModal(b.id);
-          else if (v === 'course') {
-            openChipPicker(anchor, {
-              label: 'انتخاب درس مرتبط',
-              current: b.courseId || null,
-              options: [
-                { value: null, label: 'بدون درس مرتبط' },
-                ...coursesNow.map(c => ({ value: c.id, label: c.name })),
-              ],
-              onPick: cid => {
-                updateBook(b.id, { courseId: cid || null });
-                renderShelf(true);
-              },
-            });
-          } else if (v === 'del') softDeleteBook(b.id);
-        },
-      });
+    const more = e.target.closest('[data-act="more"]');
+    if (more) {
+      e.stopPropagation();
+      openBookMenu(more, b, activeCourses);
+      return;
     }
-    /* Soft delete. The row disappears at once and a notice offers it back for a
-       few seconds, so the accidental tap that a native confirm used to catch (and
-       that a native confirm's mirrored buttons made easy to get wrong) is caught
-       by undo instead — and the timer is the only moment the PDF is still in
-       IndexedDB. Drawing the shelf without the book would still leave its file
-       behind, so the record is held here and put back on «برگردون». */
-    if (act === 'del') softDeleteBook(b.id);
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'del') {
+      e.stopPropagation();
+      softDeleteBook(b.id);
+      return;
+    }
+    openBookById(b.id);
   });
   card.addEventListener('keydown', e => {
+    if (e.target.closest('[data-act="more"]')) return;
     if (e.key === 'Enter' || e.key === ' ') {
-      const act = e.target.closest('[data-act]')?.dataset.act;
-      if (act === 'open') {
-        e.preventDefault();
-        window.dispatchEvent(new CustomEvent('open-book', { detail: b.id }));
-      }
+      e.preventDefault();
+      openBookById(b.id);
     }
   });
   return card;
@@ -585,27 +793,40 @@ function bookCard(b, i, isDone) {
 
 /* ── Reading Goal (metadata only) ── */
 let goalBookId = null;
+function syncGoalPresets() {
+  const val = Number($('#goalPages')?.value);
+  const b = goalBookId ? getBook(goalBookId) : null;
+  const maxPages = b?.numPages > 0 ? b.numPages : Infinity;
+  document.querySelectorAll('#goalPresets .goal-preset').forEach(btn => {
+    const p = Number(btn.dataset.pages);
+    const over = p > maxPages;
+    const on = !over && p === val;
+    btn.disabled = over;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+}
 export function openGoal(id) {
   goalBookId = id;
   const b = getBook(id);
+  if (!b) return;
   const gp = $('#goalPages');
   gp.value = b.goal?.pagesPerDay > 0 ? b.goal.pagesPerDay : '';
-  /* The input can never ask for more pages than the book has. */
   gp.max = String(b.numPages || 500);
   $('#goalText').value = b.goal?.text || '';
   const gtype = b.goal?.text ? 'personal' : 'full';
-  document.querySelectorAll('.goal-choice').forEach(c => c.classList.toggle('sel', c.dataset.gtype === gtype));
+  document.querySelectorAll('.goal-choice').forEach(c => {
+    const sel = c.dataset.gtype === gtype;
+    c.classList.toggle('sel', sel);
+    c.setAttribute('aria-checked', String(sel));
+  });
   $('#goalText').hidden = gtype !== 'personal';
+  const clearBtn = $('#goalClear');
+  if (clearBtn) clearBtn.hidden = !(b.goal?.pagesPerDay || b.goal?.text);
+  syncGoalPresets();
   $('#goalOverlay').hidden = false;
 }
 
-/* The goal sheet's page cap follows the book's real page count — but a freshly
-   imported book carries `numPages: 0` until the reader has rendered it, so
-   opening the goal sheet at import time left the input capped at the 500-page
-   placeholder. A three-page PDF could then be given a five-hundred-page-a-day
-   goal, which the save handler quietly clamps after the fact. The reader calls
-   this the moment the count is known, so an open sheet shows the true cap and
-   the next open starts from it. */
 export function syncGoalPageCap(id, numPages) {
   if (!numPages || id !== goalBookId) return;
   const gp = $('#goalPages');
@@ -615,11 +836,32 @@ export function syncGoalPageCap(id, numPages) {
 function initGoal() {
   document.querySelectorAll('.goal-choice').forEach(c => {
     c.onclick = () => {
-      document.querySelectorAll('.goal-choice').forEach(x => x.classList.remove('sel'));
-      c.classList.add('sel');
+      document.querySelectorAll('.goal-choice').forEach(x => {
+        const sel = x === c;
+        x.classList.toggle('sel', sel);
+        x.setAttribute('aria-checked', String(sel));
+      });
       $('#goalText').hidden = c.dataset.gtype !== 'personal';
       if (c.dataset.gtype === 'personal') $('#goalText').focus();
     };
+  });
+  $('#goalPages')?.addEventListener('input', syncGoalPresets);
+  $('#goalPresets')?.addEventListener('click', e => {
+    const btn = e.target.closest('.goal-preset[data-pages]');
+    if (!btn) return;
+    const b = getBook(goalBookId);
+    const maxPages = b?.numPages || 500;
+    const next = Math.min(Number(btn.dataset.pages), maxPages);
+    const gp = $('#goalPages');
+    if (gp) gp.value = String(next);
+    syncGoalPresets();
+  });
+  $('#goalClear')?.addEventListener('click', () => {
+    if (!goalBookId) return;
+    updateBook(goalBookId, { goal: null });
+    $('#goalOverlay').hidden = true;
+    renderShelf();
+    window.dispatchEvent(new CustomEvent('goal-changed'));
   });
   $('#goalSave').onclick = () => {
     const b = getBook(goalBookId); if (!b) return;
@@ -642,8 +884,6 @@ function initGoal() {
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && goalOverlay && !goalOverlay.hidden) goalOverlay.hidden = true;
   });
-  /* «open-goal» is routed by js/app.js so the library page is initialized first
-     when the sheet is opened from Today or the reader. */
 }
 
 /* ── Rename Book Modal ── */
@@ -699,11 +939,76 @@ function initRename() {
   });
 }
 
+async function importPdfFile(f) {
+  if (!f) return;
+  if (!(await looksLikePdf(f))) {
+    showNotice('فقط فایل‌های PDF معتبر قابل افزودن هستند.');
+    return;
+  }
+  const id = nextId();
+  requestPersistentStorage();
+  try {
+    await putBook({ id, blob: f });
+    books.unshift({
+      id, title: f.name.replace(/\.pdf$/i, ''), addedAt: Date.now(),
+      numPages: 0, lastPage: 1, cover: '', goal: null, stats: {}, highlights: [], notes: [],
+      completedPages: []
+    });
+    saveMeta();
+    renderShelf(true);
+    window.dispatchEvent(new CustomEvent('open-book', { detail: id }));
+  } catch (err) {
+    console.warn('کتاب ذخیره نشد:', err);
+    showImportError('کتاب ذخیره نشد؛ شاید حافظهٔ مرورگر پر است. یک بار دیگر امتحان کن.');
+  }
+}
+
+function initDropImport() {
+  const page = $('#page-library');
+  const overlay = $('#shelfDropOverlay');
+  if (!page || !overlay) return;
+  let dragDepth = 0;
+  const hasFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
+  const show = on => { overlay.hidden = !on; };
+  page.addEventListener('dragenter', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    show(true);
+  });
+  page.addEventListener('dragover', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  });
+  page.addEventListener('dragleave', e => {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) show(false);
+  });
+  page.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    show(false);
+    const f = Array.from(e.dataTransfer?.files || []).find(file =>
+      file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')
+    );
+    if (!f) {
+      showNotice('لطفاً یک فایل PDF را اینجا رها کن.');
+      return;
+    }
+    importPdfFile(f);
+  });
+}
+
 /* ── Import book ── */
 export function initLibrary() {
   renderShelf();
   initGoal();
   initRename();
+  initReattach();
+  initDropImport();
 
   const searchInput = $('#shelfSearch');
   const searchClear = $('#shelfSearchClear');
@@ -724,15 +1029,28 @@ export function initLibrary() {
 
   const filterWrap = $('#shelfFilter');
   filterWrap?.addEventListener('click', e => {
+    const courseBtn = e.target.closest('.s-filter-chip[data-course-filter]');
+    if (courseBtn) {
+      const cid = courseBtn.dataset.courseFilter || '';
+      shelfCourseFilter = shelfCourseFilter === cid ? '' : cid;
+      renderShelf();
+      return;
+    }
     const btn = e.target.closest('.s-filter-chip[data-filter]');
     if (!btn) return;
-    filterWrap.querySelectorAll('.s-filter-chip').forEach(c => {
-      const active = c === btn;
-      c.classList.toggle('on', active);
-      c.setAttribute('aria-pressed', String(active));
-    });
+    shelfCourseFilter = '';
     shelfFilter = btn.dataset.filter || 'all';
     renderShelf();
+  });
+
+  $('#shelfViewToggle')?.addEventListener('click', e => {
+    const btn = e.target.closest('.shelf-view-btn[data-view]');
+    if (!btn) return;
+    const next = btn.dataset.view === 'list' ? 'list' : 'grid';
+    if (next === shelfViewMode) return;
+    shelfViewMode = next;
+    saveLibraryView(next);
+    renderShelf(true);
   });
 
   const sortSelect = $('#shelfSortSelect');
@@ -740,9 +1058,6 @@ export function initLibrary() {
     shelfSort = e.target.value;
     renderShelf();
   });
-  /* The sort order is a short pick over a card of books, so it opens on the
-     app's own paper rather than in the phone's white system menu. The icon
-     carries the sort glyph the option labels used to spell with «⇅». */
   mountSelectMenu(sortSelect, { icon: SORT_ICON });
 
   $('#importBtn').onclick = () => $('#bookFile').click();
@@ -750,33 +1065,8 @@ export function initLibrary() {
   if (emptyAdd) emptyAdd.onclick = () => $('#bookFile').click();
   $('#bookFile').addEventListener('change', async e => {
     const fileInput = e.target;
-    const f = e.target.files[0];
-    if (!f) return;
-    /* Two imports in the same millisecond would otherwise collide on one id and
-       silently replace each other. */
-    const id = nextId();
-    /* Asked before the first await, while the browser still counts this as the
-       reader's own action — some browsers refuse the request otherwise. */
-    requestPersistentStorage();
-    try {
-      await putBook({ id, blob: f });
-      books.unshift({
-        id, title: f.name.replace(/\.pdf$/i, ''), addedAt: Date.now(),
-        numPages: 0, lastPage: 1, cover: '', goal: null, stats: {}, highlights: [], notes: [],
-        completedPages: []
-      });
-      saveMeta(); renderShelf();
-      window.dispatchEvent(new CustomEvent('open-book', { detail: id }));
-      /* The goal sheet used to pop open 400ms later, over a reader that had just
-         appeared and a first page the person had not seen yet. The goal is one tap
-         away on the reader's «هدف» chip and on the shelf card instead. */
-    } catch (err) {
-      console.warn('کتاب ذخیره نشد:', err);
-      showImportError('کتاب ذخیره نشد؛ شاید حافظهٔ مرورگر پر است. یک بار دیگر امتحان کن.');
-    } finally {
-      /* Whatever happened, the picker is cleared so choosing the same file
-         again is a change the browser will report. */
-      fileInput.value = '';
-    }
+    const f = fileInput.files?.[0];
+    fileInput.value = '';
+    await importPdfFile(f);
   });
 }

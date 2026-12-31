@@ -624,51 +624,61 @@
         <h1>کتابخانه
           <svg class="underline" viewBox="0 0 120 12" fill="none"><path d="M2 8 Q 20 2 40 7 T 80 7 T 118 5" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
         </h1>
-        <p class="subtitle">چیزهایی که داری می‌خونی.</p>
+        <p class="subtitle">قفسهٔ شخصی و کتابخوان آفلاین</p>
       </div>
-      <button class="import-btn" id="importBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>افزودن کتاب</button>
+      <button type="button" class="import-btn" id="importBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>افزودن PDF</span></button>
       <input type="file" id="bookFile" accept="application/pdf" hidden>
+      <input type="file" id="reattachFile" accept="application/pdf" hidden>
     </header>
 
     <div id="shelfView">
       <div class="lib-hero-bento" id="libHeroBento" hidden>
-      <div id="lastReadSlot"></div>
-      <details class="primary-disclosure" id="shelfStatsDisclosure" hidden>
-      <summary>آمار مطالعه</summary>
-      <div class="lib-stats-strip sheet-paper" id="libraryStatsBar" hidden>
-        <div class="lib-stat-item">
-          <span class="lib-stat-num" id="statBooksCount">۰</span>
-          <span class="lib-stat-label"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4z"/><path d="M10 4h4v16h-4z"/><path d="M16 5.5l3.8-1 3 14.6-3.8 1z" transform="translate(-1.4 .4)"/></svg> کتاب‌ها</span>
-          <span class="lib-stat-sub" id="statBooksSub">۰ مطالعه · ۰ تمام</span>
-        </div>
-        <div class="lib-stat-item">
-          <span class="lib-stat-num" id="statPagesCount">۰</span>
-          <span class="lib-stat-label"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg> صفحه‌ها</span>
-        </div>
-        <div class="lib-stat-item">
-          <span class="lib-stat-num" id="statTimeCount">۰ دقیقه</span>
-          <span class="lib-stat-label"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg> مطالعه</span>
-        </div>
-        <div class="lib-stat-item">
-          <span class="lib-stat-num" id="statNotesCount">۰</span>
-          <span class="lib-stat-label"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg> نکات</span>
+        <div id="lastReadSlot"></div>
+        <div class="lib-stats-strip" id="libraryStatsBar" hidden>
+          <div class="lib-stat-item">
+            <span class="lib-stat-num" id="statBooksCount">۰</span>
+            <span class="lib-stat-label"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v16H4z"/><path d="M10 4h4v16h-4z"/><path d="M16 5.5l3.8-1 3 14.6-3.8 1z" transform="translate(-1.4 .4)"/></svg> کتاب</span>
+            <span class="lib-stat-sub" id="statBooksSub"></span>
+          </div>
+          <div class="lib-stat-item">
+            <span class="lib-stat-num" id="statPagesCount">۰</span>
+            <span class="lib-stat-label"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg> صفحه</span>
+          </div>
+          <div class="lib-stat-item">
+            <span class="lib-stat-num" id="statTimeCount">۰ دقیقه</span>
+            <span class="lib-stat-label"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg> مطالعه</span>
+          </div>
+          <div class="lib-stat-item">
+            <span class="lib-stat-num" id="statNotesCount">۰</span>
+            <span class="lib-stat-label"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/></svg> نکته</span>
+          </div>
         </div>
       </div>
 
-      </details>
-      </div>
       <div class="shelf-controls" id="shelfControls" hidden>
-        <div class="shelf-bar">
-          <svg class="shelf-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-          <input type="search" id="shelfSearch" class="shelf-search-input" placeholder="جستجوی عنوان کتاب…" aria-label="جستجوی کتاب">
-          <button type="button" class="shelf-search-clear" id="shelfSearchClear" aria-label="پاک کردن جستجو" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-          <div class="shelf-sort-wrap">
-            <select id="shelfSortSelect" class="shelf-sort-select" aria-label="مرتب‌سازی کتاب‌ها">
-              <option value="lastRead">⇅ آخرین مطالعه</option>
-              <option value="progress">⇅ پیشرفت</option>
-              <option value="newest">⇅ تازه‌ترین</option>
-              <option value="title">⇅ الفبا</option>
-            </select>
+        <div class="shelf-controls-top">
+          <div class="shelf-bar">
+            <svg class="shelf-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input type="search" id="shelfSearch" class="shelf-search-input" placeholder="جستجوی عنوان کتاب…" aria-label="جستجوی کتاب">
+            <button type="button" class="shelf-search-clear" id="shelfSearchClear" aria-label="پاک کردن جستجو" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+          <div class="shelf-tools-end">
+            <div class="shelf-sort-wrap">
+              <select id="shelfSortSelect" class="shelf-sort-select" aria-label="مرتب‌سازی کتاب‌ها">
+                <option value="lastRead">آخرین مطالعه</option>
+                <option value="progress">پیشرفت</option>
+                <option value="newest">تازه‌ترین</option>
+                <option value="title">الفبا</option>
+              </select>
+            </div>
+            <div class="shelf-view-toggle" id="shelfViewToggle" role="group" aria-label="حالت نمایش قفسه">
+              <button type="button" class="shelf-view-btn on" data-view="grid" aria-pressed="true" aria-label="نمای شبکه‌ای" title="نمای شبکه‌ای">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+              </button>
+              <button type="button" class="shelf-view-btn" data-view="list" aria-pressed="false" aria-label="نمای فهرستی" title="نمای فهرستی">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+              </button>
+            </div>
           </div>
         </div>
         <div class="shelf-filter-chips" id="shelfFilter" role="group" aria-label="فیلتر وضعیت کتاب">
@@ -679,37 +689,85 @@
         </div>
       </div>
 
-      <div class="shelf-head"><strong>قفسهٔ من</strong><span id="shelfCount"></span></div>
+      <div class="shelf-head" id="shelfHead" hidden><strong>قفسهٔ من</strong><span id="shelfCount"></span></div>
       <div class="shelf-grid" id="shelfGrid"></div>
-      <div id="doneShelf" hidden>
-        <div class="shelf-head"><strong>مطالعهٔ کامل‌شده</strong></div>
+
+      <details class="done-shelf-disclosure" id="doneShelf" hidden>
+        <summary class="done-shelf-summary">
+          <span class="done-shelf-title">مطالعهٔ کامل‌شده</span>
+          <span class="done-shelf-meta">
+            <span class="done-shelf-count" id="doneCount"></span>
+            <svg class="done-shelf-chev ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </span>
+        </summary>
         <div class="shelf-grid" id="doneGrid"></div>
-      </div>
-      <p class="shelf-note" id="shelfNote" hidden>فایل PDFها فقط روی همین دستگاه ذخیره می‌شن و توی پشتیبان دفترچه نیستن؛ با عوض‌کردن مرورگر یا دستگاه باید دوباره اضافه‌شون کنی. پیشرفت و یادداشت‌هات توی پشتیبان هست.</p>
+      </details>
+
+      <p class="shelf-note" id="shelfNote" hidden>فایل‌های PDF فقط روی همین دستگاه ذخیره می‌شوند؛ پیشرفت و یادداشت‌ها در پشتیبان دفترچه هستند.</p>
       <div class="empty" id="shelfEmpty" hidden>
         <span class="art">
-          <svg width="104" height="104" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><path d="M9 7h7M9 11h5"/></svg>
+          <svg width="88" height="88" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><path d="M9 7h7M9 11h5"/></svg>
         </span>
-        <p>هنوز کتابی اینجا نیست.</p>
-          <p class="empty-sub">یک PDF اضافه کن تا مطالعه‌ات رو از همین‌جا ادامه بدی. فایل فقط روی همین دستگاه می‌مونه.</p>
-          <button class="empty-cta" id="emptyAdd">افزودن PDF</button>
+        <p class="empty-title">هنوز کتابی اینجا نیست</p>
+        <p class="empty-sub">یک PDF اضافه کن یا فایل را همین‌جا رها کن. فایل‌ها فقط روی همین دستگاه می‌مانند.</p>
+        <button type="button" class="empty-cta" id="emptyAdd">افزودن PDF</button>
+      </div>
+
+      <div class="shelf-drop-overlay" id="shelfDropOverlay" hidden aria-hidden="true">
+        <div class="shelf-drop-card">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+          <strong>فایل PDF را اینجا رها کن</strong>
+          <span>برای افزودن مستقیم به قفسهٔ کتابخانه</span>
+        </div>
       </div>
     </div>
 
     <div id="readerHost"></div>
 
     <div class="overlay" id="goalOverlay" hidden>
-      <div class="name-card" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
-        <h2 id="goalTitle">هدف مطالعه</h2>
-        <p>می‌خوای با خوندن این کتاب به چی برسی؟</p>
-        <div class="goal-choices">
-          <button type="button" class="goal-choice" data-gtype="full">مطالعهٔ کامل کتاب</button>
-          <button type="button" class="goal-choice" data-gtype="personal">هدف شخصی</button>
+      <div class="name-card goal-card" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
+        <div class="goal-card-badge" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6"/></svg>
         </div>
+        <h2 id="goalTitle">هدف مطالعه</h2>
+        <p class="goal-card-sub">می‌خوای با خوندن این کتاب به چی برسی؟</p>
+
+        <div class="goal-choices" role="radiogroup" aria-label="نوع هدف مطالعه">
+          <button type="button" class="goal-choice sel" data-gtype="full" role="radio" aria-checked="true">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5.5C4.5 4 8 4 12 6c4-2 7.5-2 10-.5v13C19.5 17 16 17 12 19c-4-2-7.5-2-10-.5z"/><path d="M12 6v13"/></svg>
+            <span>مطالعهٔ کامل کتاب</span>
+          </button>
+          <button type="button" class="goal-choice" data-gtype="personal" role="radio" aria-checked="false">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
+            <span>هدف شخصی</span>
+          </button>
+        </div>
+
         <input id="goalText" type="text" class="goal-text-input" placeholder="مثلاً: یادگیری معماری نرم‌افزار" hidden>
-        <label class="goal-daily">هدف روزانه: <input id="goalPages" type="number" min="1" max="500" placeholder="مثلاً ۱۰"> صفحه در روز</label>
-        <button class="go" id="goalSave">ثبت هدف</button>
-        <button class="skip" id="goalClose">بی‌خیال</button>
+
+        <div class="goal-daily-card">
+          <div class="goal-daily-head">
+            <label for="goalPages">هدف روزانه</label>
+            <span class="goal-daily-opt">اختیاری</span>
+          </div>
+          <div class="goal-daily-row">
+            <input id="goalPages" type="number" min="1" max="500" inputmode="numeric" placeholder="مثلاً ۱۰">
+            <span class="goal-daily-unit">صفحه در روز</span>
+          </div>
+          <div class="goal-presets" id="goalPresets" role="group" aria-label="پیشنهاد سریع هدف روزانه">
+            <button type="button" class="goal-preset" data-pages="5">۵</button>
+            <button type="button" class="goal-preset" data-pages="10">۱۰</button>
+            <button type="button" class="goal-preset" data-pages="15">۱۵</button>
+            <button type="button" class="goal-preset" data-pages="20">۲۰</button>
+            <button type="button" class="goal-preset" data-pages="30">۳۰</button>
+          </div>
+        </div>
+
+        <div class="goal-card-actions">
+          <button type="button" class="go" id="goalSave">ثبت هدف</button>
+          <button type="button" class="skip" id="goalClose">انصراف</button>
+        </div>
+        <button type="button" class="goal-clear-btn" id="goalClear" hidden>حذف هدف فعلی</button>
       </div>
     </div>
 
@@ -720,6 +778,15 @@
         <input type="text" id="renameInput" class="rename-input" placeholder="عنوان کتاب">
         <button type="button" class="go" id="renameSave">ذخیره نام</button>
         <button type="button" class="skip" id="renameClose">انصراف</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="reattachOverlay" hidden>
+      <div class="name-card" role="dialog" aria-modal="true" aria-labelledby="reattachTitle">
+        <h2 id="reattachTitle">فایل PDF روی این دستگاه نیست</h2>
+        <p id="reattachBody">پیشرفت مطالعه، هایلایت‌ها و یادداشت‌های این کتاب محفوظ است. با انتخاب دوبارهٔ فایل PDF، دقیقاً به همین کتاب وصل می‌شود.</p>
+        <button type="button" class="go" id="reattachPickBtn">انتخاب فایل PDF</button>
+        <button type="button" class="skip" id="reattachCloseBtn">بستن</button>
       </div>
     </div>
   </main>
@@ -1709,7 +1776,7 @@
 </div>
 
 <div class="toast" id="eraseToast" role="status" aria-live="polite" hidden>
-  <span class="toast-text">پاک شد</span>
+  <span class="toast-text" id="eraseToastText">پاک شد</span>
   <button class="toast-btn" id="eraseUndoBtn">برگردون</button>
   <span class="toast-bar"></span>
 </div>

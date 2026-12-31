@@ -488,3 +488,5 @@ export const loadReaderFit = ()      => { const v = readString(STORAGE_KEYS.read
 export const saveReaderFit = v       => scheduleSave(STORAGE_KEYS.readerFit, v === 'width' ? 'width' : 'page');
 export const loadReaderHintSeen = () => readString(STORAGE_KEYS.readerHintSeen) === '1';
 export const saveReaderHintSeen = () => scheduleSave(STORAGE_KEYS.readerHintSeen, '1');
+export const loadLibraryView = ()    => { const v = readString(STORAGE_KEYS.libraryView); return v === 'list' ? 'list' : 'grid'; };
+export const saveLibraryView = v     => scheduleSave(STORAGE_KEYS.libraryView, v === 'list' ? 'list' : 'grid');

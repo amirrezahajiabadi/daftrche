@@ -185,18 +185,6 @@ html[data-theme="lajvard"]::before {display:none}
   :is(#page-today,#page-tasks,#page-profile,#page-library) .app,
   body:not(.focus-immersive) #page-focus .app {width:100%;max-width:1040px;max-inline-size:1040px;margin-inline:auto}
   #page-library .app>header {padding:0 2px 6px}
-  #page-library .lib-hero-bento.has-featured {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px;align-items:stretch}
-  #page-library .lib-hero-bento.has-featured #lastReadSlot {grid-column:1 / 8;display:flex;flex-direction:column}
-  #page-library .lib-hero-bento.has-featured .lastread {flex:1}
-  #page-library .lib-hero-bento.has-featured #shelfStatsDisclosure {grid-column:8 / 13;margin-block:0}
-  #page-library .lib-hero-bento:not(.has-featured) #shelfStatsDisclosure {margin-block:0}
-  #page-library .lib-hero-bento #shelfStatsDisclosure>summary {display:none}
-  #page-library .lib-hero-bento #libraryStatsBar {border-block-start:0;margin:0;min-height:100%}
-  #page-library .lib-hero-bento.has-featured .lib-stats-strip {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:16px}
-  #page-library .lib-hero-bento:not(.has-featured) .lib-stats-strip {grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px 16px}
-  #page-library .shelf-controls {flex-direction:row;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}
-  #page-library .shelf-bar {flex:1;max-width:440px}
-  #page-library .shelf-grid {grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:16px}
   body:not(.focus-immersive) #page-focus .app {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px;align-items:stretch}
   body:not(.focus-immersive) #page-focus .app>header {grid-column:1 / -1;padding:0 2px 6px}
   body:not(.focus-immersive) #page-focus .focus-page-card {grid-column:1 / 8;display:flex;flex-direction:column;justify-content:center;margin:0;padding:28px 26px}

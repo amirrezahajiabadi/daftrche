@@ -586,16 +586,21 @@ function showEraseUndo() {
   const toast = $('#eraseToast');
   if (!toast || !erasedStrokes || !erasedStrokes.items.length) return;
   const count = erasedStrokes.items.length;
-  const msg = $('#eraseToastText');
+  const msg = $('#eraseToastText') || toast.querySelector('.toast-text');
   if (msg) msg.textContent = count === 1 ? 'یک خط پاک شد.' : `${faNum(count)} خط پاک شد.`;
   toast.hidden = false;
+  toast.classList.remove('show');
+  requestAnimationFrame(() => toast.classList.add('show'));
   clearTimeout(eraseUndoTimer);
-  eraseUndoTimer = setTimeout(() => { toast.hidden = true; }, 5000);
+  eraseUndoTimer = setTimeout(() => hideEraseUndo(), 5000);
 }
 
 export function hideEraseUndo() {
   const toast = $('#eraseToast');
-  if (toast) toast.hidden = true;
+  if (toast) {
+    toast.classList.remove('show');
+    toast.hidden = true;
+  }
   clearTimeout(eraseUndoTimer);
 }
 

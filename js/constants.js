@@ -40,6 +40,7 @@ export const STORAGE_KEYS = {
   study: 'daftarche-study',
   readerFit: 'daftarche-reader-fit',
   readerHintSeen: 'daftarche-reader-hint-seen',
+  libraryView: 'daftarche-library-view',
 };
 
 /* ═══ Themes ═══

@@ -16,10 +16,6 @@ export const READER_HTML = `    <div id="readerView" hidden>
               <div class="reader-title" id="readerTitle"></div>
               <div class="reader-sub-row">
                 <span class="reader-sub" id="readerPct"></span>
-                <span class="reader-sub-sep" aria-hidden="true">·</span>
-                <button type="button" class="goal-chip" id="goalChip" title="تنظیم یا مشاهده هدف روزانه مطالعه">
-                  <span id="goalChipText"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6"/></svg> هدف</span>
-                </button>
                 <button type="button" id="goalEdit" hidden aria-hidden="true"></button>
               </div>
             </div>
@@ -76,8 +72,11 @@ export const READER_HTML = `    <div id="readerView" hidden>
             </div>
           </div>
 
-          <!-- گروه ۳ (چپ / End): تایمر، نور و تنظیمات -->
+          <!-- گروه ۳ (چپ / End): هدف، تایمر، نور و تنظیمات -->
           <div class="reader-island-meta" role="region" aria-label="کنترل‌های محیط مطالعه">
+            <button type="button" class="goal-chip" id="goalChip" title="تنظیم یا مشاهده هدف روزانه مطالعه">
+              <span id="goalChipText"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6"/></svg><span class="goal-chip-label">هدف</span></span>
+            </button>
             <button type="button" class="reader-timer" id="readTimerBtn" title="شروع تایمر مطالعه (T)" aria-pressed="false">
               <svg class="t-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
               <span id="timerText">۰:۰۰</span>
@@ -97,73 +96,78 @@ export const READER_HTML = `    <div id="readerView" hidden>
         <div class="reader-subribbon" id="penPop" hidden role="toolbar" aria-label="تنظیمات هایلایتر و قلم">
           <div class="subribbon-inner">
             <div class="penpop-head">
-              <span class="penpop-title" id="penPopTitle">هایلایتر</span>
               <span class="penpop-preview" aria-hidden="true"><i id="penPreviewDot"></i></span>
-            </div>
-            <span class="subribbon-label">رنگ:</span>
-            <!-- سطل رنگ‌های هایلایتر -->
-            <div class="subribbon-colors palette-swatches" id="hlColorSwatches">
-              <button type="button" class="hl-dot hl-yellow sel" data-color="yellow" aria-label="زرد طلایی" title="زرد طلایی"></button>
-              <button type="button" class="hl-dot hl-green" data-color="green" aria-label="سبز نعنایی" title="سبز نعنایی"></button>
-              <button type="button" class="hl-dot hl-blue" data-color="blue" aria-label="آبی آسمانی" title="آبی آسمانی"></button>
-              <button type="button" class="hl-dot hl-pink" data-color="pink" aria-label="صورتی گلاب" title="صورتی گلاب"></button>
-              <button type="button" class="hl-dot hl-purple" data-color="purple" aria-label="بنفش یاسی" title="بنفش یاسی"></button>
-              <button type="button" class="hl-dot hl-orange" data-color="orange" aria-label="نارنجی هلویی" title="نارنجی هلویی"></button>
-              <button type="button" class="hl-dot hl-teal" data-color="teal" aria-label="فیروزه‌ای" title="فیروزه‌ای"></button>
-              <button type="button" class="hl-dot hl-red" data-color="red" aria-label="قرمز مرجانی" title="قرمز مرجانی"></button>
-              <label class="custom-color-swatch" title="رنگ دلخواه هایلایتر">
-                <input type="color" id="customHlPicker" aria-label="رنگ دلخواه هایلایتر" value="#f6c445">
-              </label>
+              <span class="penpop-title" id="penPopTitle">هایلایتر</span>
             </div>
 
-            <!-- سطل رنگ‌های قلم تحریری -->
-            <div class="subribbon-colors palette-swatches" id="inkColorSwatches" hidden>
-              <button type="button" class="hl-dot ink-black sel" data-color="ink-black" aria-label="مشکی تحریری" title="مشکی تحریری"></button>
-              <button type="button" class="hl-dot ink-blue" data-color="ink-blue" aria-label="آبی خودکاری" title="آبی خودکاری"></button>
-              <button type="button" class="hl-dot ink-red" data-color="ink-red" aria-label="قرمز لاکی" title="قرمز لاکی"></button>
-              <button type="button" class="hl-dot ink-green" data-color="ink-green" aria-label="سبز جنگلی" title="سبز جنگلی"></button>
-              <button type="button" class="hl-dot ink-purple" data-color="ink-purple" aria-label="بنفش" title="بنفش"></button>
-              <button type="button" class="hl-dot ink-brown" data-color="ink-brown" aria-label="قهوه‌ای سپیا" title="قهوه‌ای سپیا"></button>
-              <button type="button" class="hl-dot ink-orange" data-color="ink-orange" aria-label="نارنجی" title="نارنجی"></button>
-              <button type="button" class="hl-dot ink-white" data-color="ink-white" aria-label="سفید تحریری" title="سفید تحریری"></button>
-              <label class="custom-color-swatch" title="رنگ دلخواه قلم">
-                <input type="color" id="customPenColor" aria-label="رنگ دلخواه قلم" value="#1e242b">
-              </label>
+            <div class="subribbon-group subribbon-colors-wrap">
+              <!-- سطل رنگ‌های هایلایتر -->
+              <div class="subribbon-colors palette-swatches" id="hlColorSwatches">
+                <button type="button" class="hl-dot hl-yellow sel" data-color="yellow" aria-label="زرد طلایی" title="زرد طلایی"></button>
+                <button type="button" class="hl-dot hl-green" data-color="green" aria-label="سبز نعنایی" title="سبز نعنایی"></button>
+                <button type="button" class="hl-dot hl-blue" data-color="blue" aria-label="آبی آسمانی" title="آبی آسمانی"></button>
+                <button type="button" class="hl-dot hl-pink" data-color="pink" aria-label="صورتی گلاب" title="صورتی گلاب"></button>
+                <button type="button" class="hl-dot hl-purple" data-color="purple" aria-label="بنفش یاسی" title="بنفش یاسی"></button>
+                <button type="button" class="hl-dot hl-orange" data-color="orange" aria-label="نارنجی هلویی" title="نارنجی هلویی"></button>
+                <button type="button" class="hl-dot hl-teal" data-color="teal" aria-label="فیروزه‌ای" title="فیروزه‌ای"></button>
+                <button type="button" class="hl-dot hl-red" data-color="red" aria-label="قرمز مرجانی" title="قرمز مرجانی"></button>
+                <label class="custom-color-swatch" title="رنگ دلخواه هایلایتر">
+                  <input type="color" id="customHlPicker" aria-label="رنگ دلخواه هایلایتر" value="#f6c445">
+                </label>
+              </div>
+
+              <!-- سطل رنگ‌های قلم تحریری -->
+              <div class="subribbon-colors palette-swatches" id="inkColorSwatches" hidden>
+                <button type="button" class="hl-dot ink-black sel" data-color="ink-black" aria-label="مشکی تحریری" title="مشکی تحریری"></button>
+                <button type="button" class="hl-dot ink-blue" data-color="ink-blue" aria-label="آبی خودکاری" title="آبی خودکاری"></button>
+                <button type="button" class="hl-dot ink-red" data-color="ink-red" aria-label="قرمز لاکی" title="قرمز لاکی"></button>
+                <button type="button" class="hl-dot ink-green" data-color="ink-green" aria-label="سبز جنگلی" title="سبز جنگلی"></button>
+                <button type="button" class="hl-dot ink-purple" data-color="ink-purple" aria-label="بنفش" title="بنفش"></button>
+                <button type="button" class="hl-dot ink-brown" data-color="ink-brown" aria-label="قهوه‌ای سپیا" title="قهوه‌ای سپیا"></button>
+                <button type="button" class="hl-dot ink-orange" data-color="ink-orange" aria-label="نارنجی" title="نارنجی"></button>
+                <button type="button" class="hl-dot ink-white" data-color="ink-white" aria-label="سفید تحریری" title="سفید تحریری"></button>
+                <label class="custom-color-swatch" title="رنگ دلخواه قلم">
+                  <input type="color" id="customPenColor" aria-label="رنگ دلخواه قلم" value="#1e242b">
+                </label>
+              </div>
             </div>
 
-            <span class="dock-sep" aria-hidden="true"></span>
+            <span class="subribbon-sep" aria-hidden="true"></span>
 
-            <span class="subribbon-label">ضخامت:</span>
-            <div class="pen-widths" id="penWidths" role="group" aria-label="ضخامت قلم">
-              <button type="button" class="pen-width" data-width="thin" aria-label="نازک" title="نازک"><i style="width:3px;height:3px"></i></button>
-              <button type="button" class="pen-width on" data-width="medium" aria-label="متوسط" title="متوسط"><i style="width:6px;height:6px"></i></button>
-              <button type="button" class="pen-width" data-width="thick" aria-label="پهن" title="پهن"><i style="width:10px;height:10px"></i></button>
-              <button type="button" class="pen-width" data-width="xthick" aria-label="خیلی پهن" title="خیلی پهن"><i style="width:14px;height:14px"></i></button>
+            <div class="subribbon-group subribbon-widths-wrap">
+              <div class="pen-widths" id="penWidths" role="group" aria-label="ضخامت قلم">
+                <button type="button" class="pen-width" data-width="thin" aria-label="نازک" title="نازک"><i style="width:4px;height:4px"></i></button>
+                <button type="button" class="pen-width on" data-width="medium" aria-label="متوسط" title="متوسط"><i style="width:7px;height:7px"></i></button>
+                <button type="button" class="pen-width" data-width="thick" aria-label="پهن" title="پهن"><i style="width:11px;height:11px"></i></button>
+                <button type="button" class="pen-width" data-width="xthick" aria-label="خیلی پهن" title="خیلی پهن"><i style="width:15px;height:15px"></i></button>
+              </div>
             </div>
 
-            <span class="dock-sep" aria-hidden="true"></span>
+            <span class="subribbon-sep" aria-hidden="true"></span>
 
-            <button type="button" class="subribbon-clear" id="clearPageStrokesBtn" title="پاک کردن همهٔ علامت‌های این صفحه" aria-label="پاک کردن همهٔ علامت‌های این صفحه"><span class="clear-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M10 11v6M14 11v6"/></svg></span><span class="clear-label">پاک کردن</span></button>
-
-            <!-- بستن نوار رنگ: واپسین دکمه‌ای که پیش از کشیدن خط لمس می‌شود؛ جمع کردنش ابتدای صفحه را آزاد می‌کند -->
-            <button type="button" class="subribbon-fold" id="penPopToggle" aria-expanded="true" aria-label="جمع کردن نوار رنگ" title="جمع کردن نوار رنگ">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg>
-            </button>
+            <div class="subribbon-group subribbon-actions-wrap">
+              <button type="button" class="subribbon-clear" id="clearPageStrokesBtn" title="پاک کردن همهٔ علامت‌های این صفحه" aria-label="پاک کردن همهٔ علامت‌های این صفحه"><span class="clear-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M10 11v6M14 11v6"/></svg></span><span class="clear-label">پاک کردن</span></button>
+              <button type="button" class="subribbon-fold" id="penPopToggle" aria-expanded="true" aria-label="جمع کردن نوار رنگ" title="جمع کردن نوار رنگ">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg>
+              </button>
+            </div>
           </div>
         </div>
 
         <!-- پاپ‌آور پرش به صفحه متصل به نوار/داک -->
         <div class="dock-pop dock-pop-page reader-page-pop" id="pagePop" hidden>
-          <div class="page-jump-row">
-            <button type="button" class="page-quick-jump" id="firstPageBtn" title="صفحهٔ نخست">۱ «</button>
-            <button type="button" class="page-quick-jump" id="midPageBtn" title="میانهٔ کتاب">میانه</button>
-            <input type="number" id="pageJumpInput" min="1" class="page-jump-input" placeholder="۱" aria-label="شماره صفحه">
-            <button type="button" class="page-jump-go" id="pageJumpGo">برو</button>
-            <button type="button" class="page-quick-jump" id="lastPageBtn" title="صفحهٔ آخر">» آخر</button>
+          <div class="page-jump-main">
+            <input type="number" id="pageJumpInput" min="1" inputmode="numeric" class="page-jump-input" placeholder="شمارهٔ صفحه" aria-label="شماره صفحه">
+            <button type="button" class="page-jump-go" id="pageJumpGo">رفتن به صفحه</button>
           </div>
           <div class="page-range-meta">
             <span id="pagePopPct">۰٪</span>
             <input type="range" id="pageRange" min="1" value="1" aria-label="اسلایدر شمارهٔ صفحه">
+          </div>
+          <div class="page-quick-row">
+            <button type="button" class="page-quick-jump" id="firstPageBtn" title="صفحهٔ نخست">اول</button>
+            <button type="button" class="page-quick-jump" id="midPageBtn" title="میانهٔ کتاب">میانه</button>
+            <button type="button" class="page-quick-jump" id="lastPageBtn" title="صفحهٔ آخر">آخر</button>
           </div>
         </div>
 
@@ -208,7 +212,14 @@ export const READER_HTML = `    <div id="readerView" hidden>
         </button>
 
       <div class="reader-stage mode-light" id="readerStage">
-        <div class="reader-loading" id="readerLoading" hidden><div class="spinner"></div></div>
+        <div class="reader-loading" id="readerLoading" role="status" aria-live="polite" hidden>
+          <div class="reader-loading-card">
+            <div class="spinner" aria-hidden="true"></div>
+            <strong class="reader-loading-title" id="readerLoadingTitle"></strong>
+            <span class="reader-loading-sub">در حال آماده‌سازی کتاب…</span>
+            <button type="button" class="reader-loading-cancel" id="readerLoadingCancel">بازگشت به کتابخانه</button>
+          </div>
+        </div>
         <div class="reader-hint" id="readerHint" role="status" hidden>
           <span id="readerHintText">برای هایلایت، قلم رو بردار و روی صفحه بکش</span>
           <span class="reader-hint-x" aria-hidden="true">×</span>
